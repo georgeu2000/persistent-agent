@@ -1,7 +1,9 @@
 require_relative '../config/environment'
 
-# get previous results
-history = Experiment.order(created_at: :desc).limit(5).to_a
+competition = KaggleCompetition.find_by(name: 'Predict Customer Churn')
+
+# get previous results for this competition
+history = competition.experiments.order(created_at: :desc).limit(5).to_a
 
 # build prompt
 history_text = history.map { |e|
@@ -9,7 +11,10 @@ history_text = history.map { |e|
 }.join("\n")
 
 prompt_template = File.read(File.expand_path('../../prompts/proposer_prompt.txt', __FILE__))
-prompt = prompt_template.gsub('{{history}}', history_text.empty? ? "None yet" : history_text)
+prompt = prompt_template
+  .gsub('{{history}}', history_text.empty? ? "None yet" : history_text)
+  .gsub('{{competition_name}}', competition.name)
+  .gsub('{{metric}}', competition.metric)
 
 # call anthropic
 anthropic = Anthropic::Client.new(api_key: ENV['ANTHROPIC_REAPER_AI_API_KEY'])
@@ -29,7 +34,7 @@ config = parsed
 puts config.to_json
 
 # save to mongo
-Experiment.create!(
+competition.experiments.create!(
   config: config,
   reasoning: reasoning,
   status: 'pending'

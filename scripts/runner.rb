@@ -1,10 +1,12 @@
 require_relative '../config/environment'
 
-# find one pending experiment
-experiment = Experiment.where(status: 'pending').order(created_at: :asc).first
+competition = KaggleCompetition.find_by(name: 'Predict Customer Churn')
+
+# find one pending experiment for this competition
+experiment = competition.experiments.where(status: 'pending').order(created_at: :asc).first
 
 if experiment.nil?
-  puts "No pending experiments"
+  puts "No pending experiments for #{competition.name}"
   exit
 end
 
