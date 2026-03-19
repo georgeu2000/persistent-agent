@@ -1,4 +1,4 @@
-source 'https://rubygems.org'
+source "https://rubygems.org"
 
 gem "rails", "~> 8.1"
 gem "propshaft"
@@ -10,7 +10,7 @@ gem "stimulus-rails"
 # Use Redis adapter to run Action Cable in production
 # gem "redis", ">= 4.0.1"
 
-gem 'anthropic'
+gem "anthropic"
 gem "ruby-openai", "8.3.0"
 gem "awesome_print"
 gem "mongoid", "~> 9.0"

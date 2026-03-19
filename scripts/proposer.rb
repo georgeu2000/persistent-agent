@@ -16,7 +16,7 @@ anthropic = Anthropic::Client.new(api_key: ENV['ANTHROPIC_REAPER_AI_API_KEY'])
 response = anthropic.messages.create(
   model: 'claude-opus-4-6',
   max_tokens: 4096,
-  messages: [{ role: 'user', content: prompt }]
+  messages: [ { role: 'user', content: prompt } ]
 )
 
 raw = response.content.first.text
