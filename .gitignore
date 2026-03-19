@@ -11,3 +11,6 @@
 
 /tmp
 /log
+
+# Generated submission files
+data/*/submissions/

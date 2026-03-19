@@ -3,7 +3,7 @@ class KaggleCompetition
   include Mongoid::Timestamps
 
   field :name, type: String
-  field :url, type: String
+  field :slug, type: String
   field :metric, type: String
   field :data_path, type: String
 

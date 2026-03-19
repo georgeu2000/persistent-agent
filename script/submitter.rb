@@ -17,5 +17,14 @@ puts "Best experiment: #{best.id}"
 puts "CV score: #{best.results['cv_score']}"
 puts "Config: #{best.config.to_json}"
 
+# generate submission CSV
 result = JSON.parse(`python3 solvers/solve.py submit '#{best.config.to_json}' #{best.id}`)
-puts "Submission file: #{result['submission_file']}"
+submission_file = result['submission_file']
+puts "Submission file: #{submission_file}"
+
+# submit to kaggle
+message = "Experiment #{best.id} - CV #{best.results['cv_score'].round(6)}"
+kaggle_bin = File.expand_path('~/Library/Python/3.9/bin/kaggle')
+kaggle_cmd = "#{kaggle_bin} competitions submit -c #{competition.slug} -f #{submission_file} -m '#{message}'"
+puts "Submitting: #{kaggle_cmd}"
+system(kaggle_cmd)
