@@ -1,14 +1,14 @@
 require_relative '../config/environment'
 
 # get previous results
-history = Experiment.order(created_at: :desc).limit(10).to_a
+history = Experiment.order(created_at: :desc).limit(5).to_a
 
 # build prompt
 history_text = history.map { |e|
-  "config: #{e.config.to_json}, cv_score: #{e.results&.dig('cv_score')}"
+  "config: #{e.config.to_json}, score: #{e.results&.dig('cv_score')}, reasoning: #{e.reasoning}"
 }.join("\n")
 
-prompt_template = File.read(File.expand_path('../../prompts/proposer.txt', __FILE__))
+prompt_template = File.read(File.expand_path('../../prompts/proposer_prompt.txt', __FILE__))
 prompt = prompt_template.gsub('{{history}}', history_text.empty? ? "None yet" : history_text)
 
 # call anthropic

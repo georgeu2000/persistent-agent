@@ -1,10 +1,67 @@
-/*
- * This is a manifest file that'll be compiled into application.css.
- *
- * With Propshaft, assets are served efficiently without preprocessing steps. You can still include
- * application-wide styles in this file, but keep in mind that CSS precedence will follow the standard
- * cascading order, meaning styles declared later in the document or manifest will override earlier ones,
- * depending on specificity.
- *
- * Consider organizing styles into separate files for maintainability.
- */
+body {
+  font-family: -apple-system, system-ui, sans-serif;
+  margin: 2rem;
+  background: #f8f9fa;
+  color: #212529;
+}
+
+h1 {
+  margin-bottom: 1.5rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.06);
+}
+
+th {
+  padding: 0.6rem 1rem;
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #868e96;
+  border-bottom: 2px solid #e9ecef;
+}
+
+td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #f1f3f5;
+  vertical-align: top;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+tr:last-child td { border-bottom: none; }
+tr:hover { background: #f8f9fa; }
+
+.row-pending { opacity: 0.7; }
+
+.col-hash {
+  font-size: 0.85rem;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.col-reasoning {
+  max-width: 400px;
+  color: #495057;
+}
+
+.col-date {
+  white-space: nowrap;
+  color: #868e96;
+  font-size: 0.8rem;
+}
+
+.col-status {
+  text-align: center;
+  font-size: 1.2rem;
+}

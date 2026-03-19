@@ -1,0 +1,32 @@
+<h1>Reaper AI</h1>
+
+<table>
+  <thead>
+    <tr>
+      <th>Config</th>
+      <th>Results</th>
+      <th>Reasoning</th>
+      <th>Created</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    <% @experiments.each do |experiment| %>
+      <tr class="row-<%= experiment.status %>">
+        <td class="col-hash"><%= render_hash(experiment.config) %></td>
+        <td class="col-hash"><%= render_hash(experiment.results) %></td>
+        <td class="col-reasoning"><%= experiment.reasoning %></td>
+        <td class="col-date"><%= experiment.created_at&.strftime('%-m/%-d/%Y %-l:%M %p') %></td>
+        <td class="col-status">
+          <% if experiment.status == 'completed' %>
+            <span class="status-completed" title="Completed">&#x2705;</span>
+          <% elsif experiment.status == 'pending' %>
+            <span class="status-pending" title="Pending">&#x23F3;</span>
+          <% else %>
+            <%= experiment.status %>
+          <% end %>
+        </td>
+      </tr>
+    <% end %>
+  </tbody>
+</table>
