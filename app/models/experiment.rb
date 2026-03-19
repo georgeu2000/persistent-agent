@@ -6,4 +6,6 @@ class Experiment
   field :reasoning, type: String
   field :results, type: Hash
   field :status, type: String, default: "pending"
+
+  belongs_to :kaggle_competition
 end
