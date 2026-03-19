@@ -14,7 +14,7 @@ config = experiment.config
 puts "Running config: #{config.to_json}"
 
 # run solver
-result = JSON.parse(`python3 solvers/solve.py '#{config.to_json}'`)
+result = JSON.parse(`python3 solvers/solve.py train '#{config.to_json}'`)
 
 # update experiment
 experiment.update!(
