@@ -1,17 +1,11 @@
-require 'anthropic'
-require 'mongo'
-require 'json'
-
-# connect to mongo
-client = Mongo::Client.new(['localhost:27017'], database: 'reaper_ai')
-experiments = client[:experiments]
+require_relative '../config/environment'
 
 # get previous results
-history = experiments.find.sort(timestamp: -1).limit(10).to_a
+history = Experiment.order(created_at: :desc).limit(10).to_a
 
 # build prompt
 history_text = history.map { |e|
-  "config: #{e['config'].to_json}, cv_score: #{e['cv_score']}"
+  "config: #{e.config.to_json}, cv_score: #{e.results&.dig('cv_score')}"
 }.join("\n")
 
 prompt_template = File.read(File.expand_path('../../prompts/proposer.txt', __FILE__))
@@ -35,9 +29,8 @@ config = parsed
 puts config.to_json
 
 # save to mongo
-experiments.insert_one({
+Experiment.create!(
   config: config,
   reasoning: reasoning,
-  status: 'pending',
-  timestamp: Time.now
-})
+  status: 'pending'
+)

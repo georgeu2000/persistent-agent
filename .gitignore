@@ -1,1 +1,10 @@
 /venv/
+
+# Ignore key files for decrypting credentials and more.
+/config/*.key
+
+# Ignore bundler config.
+/.bundle
+
+# Ignore all environment files.
+/.env*

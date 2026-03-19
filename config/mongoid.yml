@@ -1,0 +1,20 @@
+development:
+  clients:
+    default:
+      uri: mongodb://localhost:27017/reaper_ai
+      options:
+        max_pool_size: 20
+        min_pool_size: 5
+        wait_queue_timeout: 10
+  options:
+    raise_not_found_error: false
+
+test:
+  clients:
+    default:
+      # Each test process gets unique database using its process ID. Can run multiple users, processes or both.
+      # In CI mode with parallel_tests, each worker gets ci_0, ci_1, etc. via TEST_ENV_NUMBER.
+      uri: mongodb://localhost:27018/<%= ENV['CI'] ? "ci_#{ENV['TEST_ENV_NUMBER'] || '0'}" : Process.pid %>_reaper_ai_test
+  options:
+    raise_not_found_error: false
+
