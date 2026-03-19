@@ -5,7 +5,7 @@ history = Experiment.order(created_at: :desc).limit(5).to_a
 
 # build prompt
 history_text = history.map { |e|
-  "config: #{e.config.to_json}, score: #{e.results&.dig('cv_score')}, reasoning: #{e.reasoning}"
+  "config: #{e.config.to_json}, results: #{e.results&.to_json}, reasoning: #{e.reasoning}"
 }.join("\n")
 
 prompt_template = File.read(File.expand_path('../../prompts/proposer_prompt.txt', __FILE__))

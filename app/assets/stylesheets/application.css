@@ -50,6 +50,16 @@ tr:hover { background: #f8f9fa; }
   white-space: nowrap;
 }
 
+.col-results {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.results-std {
+  color: #868e96;
+  font-size: 0.8rem;
+}
+
 .col-reasoning {
   max-width: 400px;
   color: #495057;

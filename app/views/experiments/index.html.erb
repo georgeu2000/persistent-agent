@@ -14,7 +14,12 @@
     <% @experiments.each do |experiment| %>
       <tr class="row-<%= experiment.status %>">
         <td class="col-hash"><%= render_hash(experiment.config) %></td>
-        <td class="col-hash"><%= render_hash(experiment.results) %></td>
+        <td class="col-results">
+          <% if experiment.results.present? %>
+            <strong><%= number_with_precision(experiment.results['cv_score'], precision: 4) %></strong>
+            <span class="results-std">&plusmn; <%= number_with_precision(experiment.results['std'], precision: 4) %></span>
+          <% end %>
+        </td>
         <td class="col-reasoning"><%= experiment.reasoning %></td>
         <td class="col-date"><%= experiment.created_at&.strftime('%-m/%-d/%Y %-l:%M %p') %></td>
         <td class="col-status">
