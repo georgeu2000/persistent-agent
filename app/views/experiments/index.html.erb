@@ -6,6 +6,7 @@
       <th>Config</th>
       <th>Reasoning</th>
       <th>Results</th>
+      <th>Duration</th>
       <th>Created</th>
       <th></th>
     </tr>
@@ -21,6 +22,7 @@
             <span class="results-std">&plusmn; <%= number_with_precision(experiment.results['std'], precision: 4) %></span>
           <% end %>
         </td>
+        <td class="col-duration"><%= experiment.results&.dig('duration_seconds') ? "#{experiment.results['duration_seconds']}s" : '' %></td>
         <td class="col-date"><%= experiment.created_at&.strftime('%-m/%-d/%Y %-l:%M %p') %></td>
         <td class="col-status">
           <% if experiment.status == 'completed' %>

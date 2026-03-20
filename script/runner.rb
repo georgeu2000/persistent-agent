@@ -36,7 +36,9 @@ begin
   end
 
   # run solver
+  start_time = Time.now
   result = JSON.parse(`python3 solvers/solve.py train '#{config.to_json}'`)
+  result['duration_seconds'] = (Time.now - start_time).round(1)
 
   # update experiment
   experiment.update!(
