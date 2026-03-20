@@ -40,7 +40,7 @@ begin
   # run solver
   start_time = Time.now
   result = JSON.parse(`#{PYTHON} solvers/solve.py train '#{config.to_json}'`)
-  result['duration_seconds'] = (Time.now - start_time).round(1)
+  result['duration_seconds'] = (Time.now - start_time).round
 
   # update experiment
   experiment.update!(
@@ -48,7 +48,7 @@ begin
     status: 'completed'
   )
 
-  puts "Results: #{result.to_json}"
+  puts "CV Score: #{result['cv_score'].round(6)} ± #{result['std'].round(6)} (#{result['duration_seconds']}s)"
 rescue => e
   experiment.update!(status: 'failed', results: { error: e.message })
   raise
