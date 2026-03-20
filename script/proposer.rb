@@ -1,6 +1,7 @@
 require_relative '../config/environment'
 
 competition = KaggleCompetition.find_by(name: 'Predict Customer Churn')
+puts "Using slug: #{competition.slug}"
 
 # get previous results for this competition
 history = competition.experiments.order(created_at: :desc).limit(5).to_a
