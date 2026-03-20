@@ -4,7 +4,8 @@ import pytest
 from solvers.models import MODEL_REGISTRY
 from solvers.solve import (
     build_model, get_probabilities, ensemble_predict, normalize_weights,
-    fit_ensemble, validate_ensemble_config,
+    fit_ensemble, validate_ensemble_config, enforce_limits,
+    MAX_N_FOLDS, MAX_ITERATIONS,
 )
 
 N_ROWS = 200
@@ -25,8 +26,6 @@ def test_model_sanity(model_name, dummy_data):
     X, y = dummy_data
 
     config = {"model": model_name}
-    if model_name == "mlp":
-        config["max_iter"] = 2000
     model = build_model(config)
     model.fit(X, y)
     probs = get_probabilities(model, X)
@@ -110,3 +109,61 @@ def test_validate_ensemble_zero_sum_weights():
             {"model": "lightgbm"},
             {"model": "xgboost"},
         ], "weights": [0.0, 0.0]})
+
+
+def test_enforce_limits_caps_n_folds():
+    config = {"model": "lightgbm", "n_folds": 10}
+    enforce_limits(config)
+    assert config["n_folds"] == MAX_N_FOLDS
+
+
+def test_enforce_limits_caps_n_estimators():
+    config = {"model": "xgboost", "n_estimators": 1000}
+    enforce_limits(config)
+    assert config["n_estimators"] == MAX_ITERATIONS
+
+
+def test_enforce_limits_caps_iterations():
+    config = {"model": "catboost", "iterations": 999}
+    enforce_limits(config)
+    assert config["iterations"] == MAX_ITERATIONS
+
+
+def test_enforce_limits_caps_max_iter():
+    config = {"model": "logistic_regression", "max_iter": 2000}
+    enforce_limits(config)
+    assert config["max_iter"] == MAX_ITERATIONS
+
+
+def test_enforce_limits_no_change_within_bounds():
+    config = {"model": "lightgbm", "n_estimators": 200, "n_folds": 3}
+    enforce_limits(config)
+    assert config["n_estimators"] == 200
+    assert config["n_folds"] == 3
+
+
+def test_enforce_limits_ensemble_sub_models():
+    config = {
+        "model": "ensemble",
+        "n_folds": 10,
+        "models": [
+            {"model": "lightgbm", "n_estimators": 1000},
+            {"model": "catboost", "iterations": 800},
+            {"model": "hist_gradient_boosting", "max_iter": 600},
+        ],
+    }
+    enforce_limits(config)
+    assert config["n_folds"] == MAX_N_FOLDS
+    assert config["models"][0]["n_estimators"] == MAX_ITERATIONS
+    assert config["models"][1]["iterations"] == MAX_ITERATIONS
+    assert config["models"][2]["max_iter"] == MAX_ITERATIONS
+
+
+def test_enforce_limits_does_not_mutate_original():
+    original = {"model": "lightgbm", "n_estimators": 1000, "n_folds": 10}
+    import copy
+    result = enforce_limits(copy.deepcopy(original))
+    assert original["n_estimators"] == 1000
+    assert original["n_folds"] == 10
+    assert result["n_estimators"] == MAX_ITERATIONS
+    assert result["n_folds"] == MAX_N_FOLDS

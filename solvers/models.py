@@ -59,7 +59,7 @@ MODEL_REGISTRY = {
     },
     'logistic_regression': {
         'class': LogisticRegression,
-        'default_params': {'max_iter': 1000, 'C': 1.0, 'solver': 'lbfgs'},
+        'default_params': {'max_iter': 500, 'C': 1.0, 'solver': 'lbfgs'},
         'needs_scaling': True,
     },
     'ridge': {
@@ -69,7 +69,7 @@ MODEL_REGISTRY = {
     },
     'sgd': {
         'class': SGDClassifier,
-        'default_params': {'loss': 'modified_huber', 'max_iter': 1000, 'random_state': 42},
+        'default_params': {'loss': 'modified_huber', 'max_iter': 500, 'random_state': 42},
         'needs_scaling': True,
     },
     'knn': {

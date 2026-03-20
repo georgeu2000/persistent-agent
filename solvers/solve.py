@@ -1,6 +1,7 @@
 import sys
 import json
 import os
+import copy
 import importlib
 import pandas as pd
 import numpy as np
@@ -15,6 +16,26 @@ except ModuleNotFoundError:
     from models import MODEL_REGISTRY, SKIP_KEYS
 
 DATA_DIR = 'data/predict-customer-churn'
+
+MAX_N_FOLDS = 5
+MAX_ITERATIONS = 500
+_ITERATION_KEYS = {'n_estimators', 'iterations', 'max_iter'}
+
+
+def enforce_limits(config):
+    """Cap n_folds and iteration-related params at hard maximums.
+
+    Modifies config in-place and returns it.
+    """
+    if 'n_folds' in config and config['n_folds'] > MAX_N_FOLDS:
+        config['n_folds'] = MAX_N_FOLDS
+    for key in _ITERATION_KEYS:
+        if key in config and config[key] > MAX_ITERATIONS:
+            config[key] = MAX_ITERATIONS
+    if config.get('model') == 'ensemble':
+        for sub in config.get('models', []):
+            enforce_limits(sub)
+    return config
 
 
 def _resolve_class(cls_or_str):
@@ -125,6 +146,7 @@ def ensemble_predict(models, weights, X):
 
 
 def train(config):
+    config = enforce_limits(copy.deepcopy(config))
     train_df = pd.read_csv(os.path.join(DATA_DIR, 'train.csv'))
     train_df['Churn'] = train_df['Churn'].map({'Yes': 1, 'No': 0})
     train_df, features, _ = preprocess(train_df)
@@ -159,6 +181,7 @@ def train(config):
 
 
 def submit(config, experiment_id):
+    config = enforce_limits(copy.deepcopy(config))
     train_df = pd.read_csv(os.path.join(DATA_DIR, 'train.csv'))
     train_df['Churn'] = train_df['Churn'].map({'Yes': 1, 'No': 0})
     train_df, features, label_encoders = preprocess(train_df)
