@@ -10,6 +10,9 @@ Kaggle leaderboard (top scores):
 Our Kaggle submissions:
 {{submissions}}
 
+Submitted experiments (CV → Leaderboard score):
+{{submitted}}
+
 Based on these results, propose the next experiment config to try.
 Aim to improve cv_score. Be strategic -- try different model types, not just hyperparameter tweaks.
 

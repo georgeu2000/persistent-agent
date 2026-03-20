@@ -5,14 +5,14 @@ PYTHON = File.expand_path('../venv/bin/python3', __dir__)
 slug = ARGV[0] || abort("Usage: ruby script/submitter.rb <competition-slug>")
 competition = KaggleCompetition.find_by(slug: slug) || abort("Competition not found: #{slug}")
 
-# find the best completed experiment by cv_score
+# find the best completed, non-submitted experiment by cv_score
 best = competition.experiments
-  .where(status: 'completed')
+  .where(status: 'completed', submitted_at: nil)
   .to_a
   .max_by { |e| e.results&.dig('cv_score') || 0 }
 
 if best.nil?
-  puts "No completed experiments for #{competition.name}"
+  puts "No unsubmitted completed experiments for #{competition.name}"
   exit
 end
 
@@ -31,3 +31,24 @@ kaggle_bin = 'venv/bin/kaggle'
 kaggle_cmd = "#{kaggle_bin} competitions submit -c #{competition.slug} -f #{submission_file} -m '#{message}'"
 puts "Submitting: #{kaggle_cmd}"
 system(kaggle_cmd)
+
+best.update(submitted_at: Time.now)
+
+# poll for leaderboard score
+print "Getting leaderboard score from Kaggle..."
+10.times do
+  sleep 15
+  output = `#{kaggle_bin} competitions submissions #{competition.slug} 2>&1`
+  output.each_line do |line|
+    if line.include?(best.id.to_s)
+      score = line.split(/\s+/).find { |s| s.match?(/^\d+\.\d+$/) }
+      if score
+        best.update(leaderboard_score: score.to_f)
+        puts "\nLeaderboard score: #{score}"
+        exit
+      end
+    end
+  end
+  print "."
+end
+abort "\nERROR: Could not get leaderboard score after 10 attempts."

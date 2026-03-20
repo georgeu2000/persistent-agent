@@ -12,6 +12,16 @@ kaggle_bin = 'venv/bin/kaggle'
 leaderboard = `#{kaggle_bin} competitions leaderboard #{competition.slug} --show 2>&1`.strip
 submissions = `#{kaggle_bin} competitions submissions #{competition.slug} 2>&1`.strip
 
+# build submitted experiments text (CV → LB mapping)
+submitted = competition.experiments.where(:submitted_at.ne => nil, :leaderboard_score.ne => nil).to_a
+submitted_text = if submitted.any?
+  submitted.map { |e|
+    "- CV #{e.results&.dig('cv_score')&.round(4)} → LB #{e.leaderboard_score.round(4)}"
+  }.join("\n")
+else
+  "None yet"
+end
+
 # build prompt
 history_text = history.map { |e|
   "config: #{e.config.to_json}, results: #{e.results&.to_json}, reasoning: #{e.reasoning}"
@@ -24,6 +34,7 @@ prompt = prompt_template
   .gsub('{{metric}}', competition.metric)
   .gsub('{{leaderboard}}', leaderboard)
   .gsub('{{submissions}}', submissions)
+  .gsub('{{submitted}}', submitted_text)
 
 # call anthropic
 puts "--- PROMPT ---"
