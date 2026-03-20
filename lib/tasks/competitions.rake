@@ -1,0 +1,44 @@
+COMPETITIONS = [
+  { slug: "titanic", metric: "accuracy" },
+  { slug: "predict-customer-churn", metric: "roc_auc" },
+].freeze
+
+namespace :competitions do
+  desc "Create all competitions and download their data"
+  task create: :environment do
+    COMPETITIONS.each do |comp|
+      slug = comp[:slug]
+      metric = comp[:metric]
+      name = slug.tr("-", " ").gsub(/\b\w/, &:upcase)
+      data_path = "data/#{slug}"
+
+      KaggleCompetition.find_or_initialize_by(slug: slug).update!(name: name, metric: metric)
+
+      if File.exist?("#{data_path}/train.csv") && File.exist?("#{data_path}/test.csv")
+        puts "#{slug}: already downloaded, skipping"
+        next
+      end
+
+      FileUtils.mkdir_p(data_path)
+      puts "#{slug}: downloading..."
+      system("kaggle competitions download -c #{slug} -p #{data_path}") || abort("Failed to download #{slug}")
+
+      Dir.glob("#{data_path}/*.zip").each do |zip|
+        system("unzip -o #{zip} -d #{data_path}")
+        File.delete(zip)
+      end
+
+      abort("#{slug}: train.csv not found") unless File.exist?("#{data_path}/train.csv")
+      abort("#{slug}: test.csv not found") unless File.exist?("#{data_path}/test.csv")
+      puts "#{slug}: ready"
+    end
+  end
+
+  desc "List all competitions"
+  task list: :environment do
+    KaggleCompetition.all.order_by(created_at: :desc).each do |c|
+      status = File.exist?("#{c.data_path}/train.csv") ? "ready" : "missing data"
+      puts "  #{c.slug}  metric=#{c.metric}  [#{status}]"
+    end
+  end
+end
