@@ -38,7 +38,9 @@
           <% else %>
             <%= experiment.status %>
           <% end %>
-          <%= button_to '✕', experiment_path(experiment), method: :delete, data: { turbo_confirm: "Delete this experiment?" }, class: 'btn-delete' %>
+          <% unless experiment.status == 'completed' %>
+            <%= button_to '✕', experiment_path(experiment), method: :delete, data: { turbo_confirm: "Delete this experiment?" }, class: 'btn-delete' %>
+          <% end %>
         </td>
       </tr>
     <% end %>
