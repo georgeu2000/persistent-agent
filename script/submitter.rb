@@ -1,4 +1,5 @@
 require_relative '../config/environment'
+require_relative '../lib/format_model'
 
 PYTHON = File.expand_path('../venv/bin/python3', __dir__)
 
@@ -16,9 +17,9 @@ if best.nil?
   exit
 end
 
-puts "Best experiment: #{best.id}"
-puts "CV score: #{best.results['cv_score']}"
-puts "Config: #{best.config.to_json}"
+puts "Experiment: #{best.id}"
+puts "CV score:   #{best.results['cv_score'].round(4)}"
+puts "Model:      #{format_model(best.config)}"
 
 # generate submission CSV
 result = JSON.parse(`#{PYTHON} solvers/solve.py submit '#{best.config.to_json}' #{best.id}`)

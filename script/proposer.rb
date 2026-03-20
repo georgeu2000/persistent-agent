@@ -1,4 +1,5 @@
 require_relative '../config/environment'
+require_relative '../lib/format_model'
 
 slug = ARGV[0] || abort("Usage: ruby script/proposer.rb <competition-slug>")
 competition = KaggleCompetition.find_by(slug: slug) || abort("Competition not found: #{slug}")
@@ -53,16 +54,7 @@ json_str = raw[raw.index('{')..raw.rindex('}')]
 parsed = JSON.parse(json_str)
 reasoning = parsed.delete('reasoning')
 config = parsed
-if config['model'] == 'ensemble'
-  models_summary = config['models'].each_with_index.map { |m, i|
-    weight = config['weights']&.at(i)
-    weight_str = weight ? " (weight: #{weight})" : ""
-    "  #{i + 1}. #{m['model']}#{weight_str}"
-  }.join("\n")
-  puts "Proposed ensemble (#{config['n_folds']}-fold):\n#{models_summary}"
-else
-  puts "Proposed #{config['model']} (#{config['n_folds']}-fold)"
-end
+puts "Proposed #{format_model(config)}"
 
 # save to mongo
 competition.experiments.create!(

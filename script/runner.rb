@@ -1,4 +1,5 @@
 require_relative '../config/environment'
+require_relative '../lib/format_model'
 
 PYTHON = File.expand_path('../venv/bin/python3', __dir__)
 
@@ -15,16 +16,7 @@ end
 
 config = experiment.config
 
-if config['model'] == 'ensemble'
-  models_summary = config['models'].each_with_index.map { |m, i|
-    weight = config['weights']&.at(i)
-    weight_str = weight ? " (weight: #{weight})" : ""
-    "  #{i + 1}. #{m['model']}#{weight_str}"
-  }.join("\n")
-  puts "Running ensemble (#{config['n_folds']}-fold):\n#{models_summary}"
-else
-  puts "Running #{config['model']} (#{config['n_folds']}-fold)"
-end
+puts "Running #{format_model(config)}"
 
 begin
   # validate config limits before training
