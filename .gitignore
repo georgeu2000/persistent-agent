@@ -1,4 +1,7 @@
 /venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
 
 # Ignore key files for decrypting credentials and more.
 /config/*.key
@@ -14,3 +17,6 @@
 
 # Generated submission files
 data/*/submissions/
+
+# CatBoost training logs
+catboost_info/

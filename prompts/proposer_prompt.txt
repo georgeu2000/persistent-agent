@@ -25,7 +25,6 @@ naive_bayes: var_smoothing (float)
 lda: solver ("svd"/"lsqr"/"eigen"), shrinkage ("auto"/float/null)
 qda: reg_param (float)
 mlp: hidden_layer_sizes (list of ints), learning_rate_init (float), max_iter (int), alpha (float), activation ("relu"/"tanh")
-tabnet: max_epochs (int), n_d (int), n_a (int), n_steps (int), gamma (float), lambda_sparse (float)
 
 Return ONLY valid JSON with these keys:
 - reasoning: a string explaining your thought process

@@ -9,7 +9,10 @@ from sklearn.metrics import roc_auc_score
 from sklearn.preprocessing import LabelEncoder, StandardScaler
 from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
-from solvers.models import MODEL_REGISTRY, SKIP_KEYS
+try:
+    from solvers.models import MODEL_REGISTRY, SKIP_KEYS
+except ModuleNotFoundError:
+    from models import MODEL_REGISTRY, SKIP_KEYS
 
 DATA_DIR = 'data/predict-customer-churn'
 
@@ -41,12 +44,15 @@ def build_model(config):
     estimator = cls(**params)
 
     if entry['needs_scaling']:
-        return Pipeline([
+        model = Pipeline([
             ('imputer', SimpleImputer(strategy='median')),
             ('scaler', StandardScaler()),
             ('model', estimator),
         ])
-    return estimator
+    else:
+        model = estimator
+
+    return model
 
 
 def get_probabilities(model, X):

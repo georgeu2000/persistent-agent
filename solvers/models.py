@@ -33,7 +33,7 @@ MODEL_REGISTRY = {
         'class': 'catboost.CatBoostClassifier',
         'default_params': {
             'iterations': 300, 'learning_rate': 0.05,
-            'depth': 6, 'verbose': 0,
+            'depth': 6, 'verbose': 0, 'allow_writing_files': False,
         },
         'needs_scaling': False,
     },
@@ -104,11 +104,6 @@ MODEL_REGISTRY = {
             'learning_rate_init': 0.001, 'random_state': 42,
         },
         'needs_scaling': True,
-    },
-    'tabnet': {
-        'class': 'pytorch_tabnet.tab_model.TabNetClassifier',
-        'default_params': {'verbose': 0, 'max_epochs': 100},
-        'needs_scaling': False,
     },
 }
 
