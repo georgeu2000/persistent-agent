@@ -1,5 +1,7 @@
 require_relative '../config/environment'
 
+PYTHON = File.expand_path('../venv/bin/python3', __dir__)
+
 competition = KaggleCompetition.find_by(name: 'Predict Customer Churn')
 
 # atomically claim one pending experiment
@@ -28,7 +30,7 @@ end
 
 begin
   # validate config limits before training
-  validation = JSON.parse(`python3 solvers/solve.py validate '#{config.to_json}'`)
+  validation = JSON.parse(`#{PYTHON} solvers/solve.py validate '#{config.to_json}'`)
   unless validation['valid']
     experiment.update!(status: 'invalid', results: { errors: validation['errors'] })
     puts "Invalid config: #{validation['errors'].join(', ')}"
@@ -37,7 +39,7 @@ begin
 
   # run solver
   start_time = Time.now
-  result = JSON.parse(`python3 solvers/solve.py train '#{config.to_json}'`)
+  result = JSON.parse(`#{PYTHON} solvers/solve.py train '#{config.to_json}'`)
   result['duration_seconds'] = (Time.now - start_time).round(1)
 
   # update experiment

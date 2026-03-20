@@ -1,5 +1,7 @@
 require_relative '../config/environment'
 
+PYTHON = File.expand_path('../venv/bin/python3', __dir__)
+
 competition = KaggleCompetition.find_by(name: 'Predict Customer Churn')
 
 # find the best completed experiment by cv_score
@@ -18,7 +20,7 @@ puts "CV score: #{best.results['cv_score']}"
 puts "Config: #{best.config.to_json}"
 
 # generate submission CSV
-result = JSON.parse(`python3 solvers/solve.py submit '#{best.config.to_json}' #{best.id}`)
+result = JSON.parse(`#{PYTHON} solvers/solve.py submit '#{best.config.to_json}' #{best.id}`)
 submission_file = result['submission_file']
 puts "Submission file: #{submission_file}"
 
