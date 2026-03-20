@@ -5,7 +5,9 @@ class KaggleCompetition
   field :name, type: String
   field :slug, type: String
   field :metric, type: String
-  field :data_path, type: String
+  def data_path
+    "data/#{slug}"
+  end
 
   has_many :experiments, dependent: :destroy
 end
