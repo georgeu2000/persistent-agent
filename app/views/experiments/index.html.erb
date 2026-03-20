@@ -29,6 +29,8 @@
             <span class="status-pending" title="Pending">&#x23F3;</span>
           <% elsif experiment.status == 'running' %>
             <span class="status-running" title="Running">&#x1F525;</span>
+          <% elsif experiment.status == 'failed' %>
+            <span class="status-failed" title="Failed">&#x274C;</span>
           <% else %>
             <%= experiment.status %>
           <% end %>
