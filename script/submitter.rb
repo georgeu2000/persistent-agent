@@ -41,13 +41,15 @@ print "Getting leaderboard score from Kaggle..."
   sleep 15
   output = `#{kaggle_bin} competitions submissions #{competition.slug} 2>&1`
   output.each_line do |line|
-    if line.include?(best.id.to_s)
-      score = line.split(/\s+/).find { |s| s.match?(/^\d+\.\d+$/) }
-      if score
-        best.update(leaderboard_score: score.to_f)
-        puts "\nLeaderboard score: #{score}"
-        exit
-      end
+    next unless line.include?(best.id.to_s)
+    next unless line.include?('SubmissionStatus.COMPLETE')
+    # publicScore is the second-to-last column
+    cols = line.split(/\s{2,}/)
+    score = cols[-2]&.strip
+    if score&.match?(/^\d+\.\d+$/)
+      best.update(leaderboard_score: score.to_f)
+      puts "\nLeaderboard score: #{score}"
+      exit
     end
   end
   print "."
