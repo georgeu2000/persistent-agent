@@ -5,6 +5,11 @@ competition = KaggleCompetition.find_by(name: 'Predict Customer Churn')
 # get previous results for this competition
 history = competition.experiments.order(created_at: :desc).limit(5).to_a
 
+# fetch fresh kaggle data
+kaggle_bin = 'venv/bin/kaggle'
+leaderboard = `#{kaggle_bin} competitions leaderboard #{competition.slug} --show 2>&1`.strip
+submissions = `#{kaggle_bin} competitions submissions #{competition.slug} 2>&1`.strip
+
 # build prompt
 history_text = history.map { |e|
   "config: #{e.config.to_json}, results: #{e.results&.to_json}, reasoning: #{e.reasoning}"
@@ -15,8 +20,11 @@ prompt = prompt_template
   .gsub('{{history}}', history_text.empty? ? "None yet" : history_text)
   .gsub('{{competition_name}}', competition.name)
   .gsub('{{metric}}', competition.metric)
+  .gsub('{{leaderboard}}', leaderboard)
+  .gsub('{{submissions}}', submissions)
 
 # call anthropic
+Rails.logger.info("[Proposer] Prompt:\n#{prompt}")
 anthropic = Anthropic::Client.new(api_key: ENV['ANTHROPIC_REAPER_AI_API_KEY'])
 response = anthropic.messages.create(
   model: 'claude-opus-4-6',
@@ -25,6 +33,7 @@ response = anthropic.messages.create(
 )
 
 raw = response.content.first.text
+Rails.logger.info("[Proposer] Response:\n#{raw}")
 json_str = raw[raw.index('{')..raw.rindex('}')]
 parsed = JSON.parse(json_str)
 reasoning = parsed.delete('reasoning')
