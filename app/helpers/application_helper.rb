@@ -22,6 +22,20 @@ module ApplicationHelper
     end
   end
 
+  def format_duration(seconds)
+    return "" if seconds.nil?
+
+    h = seconds / 3600
+    m = (seconds % 3600) / 60
+    s = seconds % 60
+
+    parts = []
+    parts << "#{h}h" if h > 0
+    parts << "#{m}m" if m > 0
+    parts << "#{s}s"
+    parts.join(" ")
+  end
+
   private
 
   def render_ensemble(config)

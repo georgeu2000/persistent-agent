@@ -1,6 +1,6 @@
 COMPETITIONS = [
   { slug: "titanic", metric: "accuracy" },
-  { slug: "predict-customer-churn", metric: "roc_auc" }
+  { slug: "playground-series-s6e3", name: "Predict Customer Churn", metric: "roc_auc" }
 ].freeze
 
 namespace :competitions do
@@ -9,7 +9,7 @@ namespace :competitions do
     COMPETITIONS.each do |comp|
       slug = comp[:slug]
       metric = comp[:metric]
-      name = slug.tr("-", " ").gsub(/\b\w/, &:upcase)
+      name = comp[:name] || slug.tr("-", " ").gsub(/\b\w/, &:upcase)
       data_path = "data/#{slug}"
 
       KaggleCompetition.find_or_initialize_by(slug: slug).update!(name: name, metric: metric)
