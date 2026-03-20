@@ -24,7 +24,7 @@ puts "Submission file: #{submission_file}"
 
 # submit to kaggle
 message = "Experiment #{best.id} - CV #{best.results['cv_score'].round(6)}"
-kaggle_bin = File.expand_path('~/Library/Python/3.9/bin/kaggle')
+kaggle_bin = 'venv/bin/kaggle'
 kaggle_cmd = "#{kaggle_bin} competitions submit -c #{competition.slug} -f #{submission_file} -m '#{message}'"
 puts "Submitting: #{kaggle_cmd}"
 system(kaggle_cmd)
