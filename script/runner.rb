@@ -17,6 +17,14 @@ config = experiment.config
 puts "Running config: #{config.to_json}"
 
 begin
+  # validate config limits before training
+  validation = JSON.parse(`python3 solvers/solve.py validate '#{config.to_json}'`)
+  unless validation['valid']
+    experiment.update!(status: 'invalid', results: { errors: validation['errors'] })
+    puts "Invalid config: #{validation['errors'].join(', ')}"
+    exit
+  end
+
   # run solver
   result = JSON.parse(`python3 solvers/solve.py train '#{config.to_json}'`)
 

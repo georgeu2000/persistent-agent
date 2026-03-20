@@ -31,6 +31,8 @@
             <span class="status-running" title="Running">&#x1F525;</span>
           <% elsif experiment.status == 'failed' %>
             <span class="status-failed" title="Failed">&#x274C;</span>
+          <% elsif experiment.status == 'invalid' %>
+            <span class="status-invalid" title="Invalid">&#x1F6AB;</span>
           <% else %>
             <%= experiment.status %>
           <% end %>

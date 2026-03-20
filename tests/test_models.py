@@ -4,7 +4,7 @@ import pytest
 from solvers.models import MODEL_REGISTRY
 from solvers.solve import (
     build_model, get_probabilities, ensemble_predict, normalize_weights,
-    fit_ensemble, validate_ensemble_config, enforce_limits,
+    fit_ensemble, validate_ensemble_config, validate_limits,
     MAX_N_FOLDS, MAX_ITERATIONS,
 )
 
@@ -111,38 +111,32 @@ def test_validate_ensemble_zero_sum_weights():
         ], "weights": [0.0, 0.0]})
 
 
-def test_enforce_limits_caps_n_folds():
-    config = {"model": "lightgbm", "n_folds": 10}
-    enforce_limits(config)
-    assert config["n_folds"] == MAX_N_FOLDS
+def test_validate_limits_rejects_n_folds():
+    errors = validate_limits({"model": "lightgbm", "n_folds": 10})
+    assert any("n_folds" in e for e in errors)
 
 
-def test_enforce_limits_caps_n_estimators():
-    config = {"model": "xgboost", "n_estimators": 1000}
-    enforce_limits(config)
-    assert config["n_estimators"] == MAX_ITERATIONS
+def test_validate_limits_rejects_n_estimators():
+    errors = validate_limits({"model": "xgboost", "n_estimators": 1000})
+    assert any("n_estimators" in e for e in errors)
 
 
-def test_enforce_limits_caps_iterations():
-    config = {"model": "catboost", "iterations": 999}
-    enforce_limits(config)
-    assert config["iterations"] == MAX_ITERATIONS
+def test_validate_limits_rejects_iterations():
+    errors = validate_limits({"model": "catboost", "iterations": 999})
+    assert any("iterations" in e for e in errors)
 
 
-def test_enforce_limits_caps_max_iter():
-    config = {"model": "logistic_regression", "max_iter": 2000}
-    enforce_limits(config)
-    assert config["max_iter"] == MAX_ITERATIONS
+def test_validate_limits_rejects_max_iter():
+    errors = validate_limits({"model": "logistic_regression", "max_iter": 2000})
+    assert any("max_iter" in e for e in errors)
 
 
-def test_enforce_limits_no_change_within_bounds():
-    config = {"model": "lightgbm", "n_estimators": 200, "n_folds": 3}
-    enforce_limits(config)
-    assert config["n_estimators"] == 200
-    assert config["n_folds"] == 3
+def test_validate_limits_accepts_within_bounds():
+    errors = validate_limits({"model": "lightgbm", "n_estimators": 200, "n_folds": 3})
+    assert errors == []
 
 
-def test_enforce_limits_ensemble_sub_models():
+def test_validate_limits_rejects_ensemble_sub_models():
     config = {
         "model": "ensemble",
         "n_folds": 10,
@@ -152,18 +146,5 @@ def test_enforce_limits_ensemble_sub_models():
             {"model": "hist_gradient_boosting", "max_iter": 600},
         ],
     }
-    enforce_limits(config)
-    assert config["n_folds"] == MAX_N_FOLDS
-    assert config["models"][0]["n_estimators"] == MAX_ITERATIONS
-    assert config["models"][1]["iterations"] == MAX_ITERATIONS
-    assert config["models"][2]["max_iter"] == MAX_ITERATIONS
-
-
-def test_enforce_limits_does_not_mutate_original():
-    original = {"model": "lightgbm", "n_estimators": 1000, "n_folds": 10}
-    import copy
-    result = enforce_limits(copy.deepcopy(original))
-    assert original["n_estimators"] == 1000
-    assert original["n_folds"] == 10
-    assert result["n_estimators"] == MAX_ITERATIONS
-    assert result["n_folds"] == MAX_N_FOLDS
+    errors = validate_limits(config)
+    assert len(errors) == 4  # n_folds + 3 sub-models

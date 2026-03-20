@@ -28,10 +28,14 @@ mlp: hidden_layer_sizes (list of ints), learning_rate_init (float), max_iter (in
 
 ensemble: combine multiple models by weighted-averaging their predicted probabilities. Requires a "models" array where each entry is a full model config (with its own "model" key and parameters), and an optional "weights" array (floats, automatically normalized — defaults to equal weights).
 
+HARD LIMITS — configs that violate these will be rejected and not trained:
+- n_folds: max 5
+- n_estimators, iterations, max_iter: max 500
+
 Return ONLY valid JSON with these keys:
 - reasoning: a string explaining your thought process
 - model: one of the model names above, or "ensemble" (required)
-- n_folds: integer (optional, default 5)
+- n_folds: integer (optional, default 5, max 5)
 - ...any model-specific parameters from the list above
 - For ensemble: "models" (array of model configs) and optionally "weights" (array of floats)
 

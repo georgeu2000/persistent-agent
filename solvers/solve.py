@@ -1,7 +1,6 @@
 import sys
 import json
 import os
-import copy
 import importlib
 import pandas as pd
 import numpy as np
@@ -22,20 +21,22 @@ MAX_ITERATIONS = 500
 _ITERATION_KEYS = {'n_estimators', 'iterations', 'max_iter'}
 
 
-def enforce_limits(config):
-    """Cap n_folds and iteration-related params at hard maximums.
+def validate_limits(config):
+    """Check that n_folds and iteration params are within hard limits.
 
-    Modifies config in-place and returns it.
+    Returns a list of error strings (empty if valid).
     """
+    errors = []
     if 'n_folds' in config and config['n_folds'] > MAX_N_FOLDS:
-        config['n_folds'] = MAX_N_FOLDS
+        errors.append(f"n_folds={config['n_folds']} exceeds max {MAX_N_FOLDS}")
     for key in _ITERATION_KEYS:
         if key in config and config[key] > MAX_ITERATIONS:
-            config[key] = MAX_ITERATIONS
+            errors.append(f"{key}={config[key]} exceeds max {MAX_ITERATIONS}")
     if config.get('model') == 'ensemble':
-        for sub in config.get('models', []):
-            enforce_limits(sub)
-    return config
+        for i, sub in enumerate(config.get('models', [])):
+            for err in validate_limits(sub):
+                errors.append(f"models[{i}]: {err}")
+    return errors
 
 
 def _resolve_class(cls_or_str):
@@ -146,7 +147,6 @@ def ensemble_predict(models, weights, X):
 
 
 def train(config):
-    config = enforce_limits(copy.deepcopy(config))
     train_df = pd.read_csv(os.path.join(DATA_DIR, 'train.csv'))
     train_df['Churn'] = train_df['Churn'].map({'Yes': 1, 'No': 0})
     train_df, features, _ = preprocess(train_df)
@@ -217,7 +217,10 @@ if __name__ == '__main__':
     mode = sys.argv[1]
     config = json.loads(sys.argv[2])
 
-    if mode == 'train':
+    if mode == 'validate':
+        errors = validate_limits(config)
+        result = {'valid': len(errors) == 0, 'errors': errors}
+    elif mode == 'train':
         result = train(config)
     elif mode == 'submit':
         experiment_id = sys.argv[3]
