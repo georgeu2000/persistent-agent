@@ -26,7 +26,9 @@ prompt = prompt_template
   .gsub('{{submissions}}', submissions)
 
 # call anthropic
-Rails.logger.info("[Proposer] Prompt:\n#{prompt}")
+puts "--- PROMPT ---"
+puts prompt
+puts "--- END PROMPT ---"
 anthropic = Anthropic::Client.new(api_key: ENV['ANTHROPIC_REAPER_AI_API_KEY'])
 response = anthropic.messages.create(
   model: 'claude-opus-4-6',
