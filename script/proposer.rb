@@ -1,6 +1,7 @@
 require_relative '../config/environment'
 
-competition = KaggleCompetition.find_by(name: 'Predict Customer Churn')
+slug = ARGV[0] || abort("Usage: ruby script/proposer.rb <competition-slug>")
+competition = KaggleCompetition.find_by(slug: slug) || abort("Competition not found: #{slug}")
 puts "Using slug: #{competition.slug}"
 
 # get previous results for this competition

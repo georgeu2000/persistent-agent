@@ -2,16 +2,14 @@ require_relative '../config/environment'
 
 PYTHON = File.expand_path('../venv/bin/python3', __dir__)
 
-competition = KaggleCompetition.find_by(name: 'Predict Customer Churn')
-
 # atomically claim one pending experiment
-experiment = competition.experiments
+experiment = Experiment
   .where(status: 'pending')
   .order(created_at: :asc)
   .find_one_and_update({ '$set' => { status: 'running' } })
 
 if experiment.nil?
-  puts "No pending experiments for #{competition.name}"
+  puts "No pending experiments"
   exit
 end
 

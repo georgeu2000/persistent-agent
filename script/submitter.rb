@@ -2,7 +2,8 @@ require_relative '../config/environment'
 
 PYTHON = File.expand_path('../venv/bin/python3', __dir__)
 
-competition = KaggleCompetition.find_by(name: 'Predict Customer Churn')
+slug = ARGV[0] || abort("Usage: ruby script/submitter.rb <competition-slug>")
+competition = KaggleCompetition.find_by(slug: slug) || abort("Competition not found: #{slug}")
 
 # find the best completed experiment by cv_score
 best = competition.experiments

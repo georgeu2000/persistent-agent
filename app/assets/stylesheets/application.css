@@ -1,3 +1,29 @@
+.top-nav {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+  margin-bottom: 1.5rem;
+  padding: 0.5rem;
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.06);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.top-nav a {
+  color: #495057;
+  text-decoration: none;
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  transition: background 0.15s, color 0.15s;
+}
+
+.top-nav a:hover {
+  background: #e7f5ff;
+  color: #339af0;
+}
+
 body {
   font-family: -apple-system, system-ui, sans-serif;
   margin: 2rem;

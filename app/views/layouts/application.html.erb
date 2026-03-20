@@ -23,6 +23,10 @@
   </head>
 
   <body>
+    <nav class="top-nav">
+      <%= link_to 'Competitions', kaggle_competitions_path %>
+      <%= link_to 'Experiments', experiments_path %>
+    </nav>
     <%= yield %>
   </body>
 </html>

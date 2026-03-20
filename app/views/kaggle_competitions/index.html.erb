@@ -1,0 +1,24 @@
+<h1>Competitions</h1>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Slug</th>
+      <th>Metric</th>
+      <th>Experiments</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    <% @competitions.each do |competition| %>
+      <tr>
+        <td><%= competition.name %></td>
+        <td><%= competition.slug %></td>
+        <td><%= competition.metric %></td>
+        <td><%= competition.experiments.count %></td>
+        <td><%= link_to 'Edit', edit_kaggle_competition_path(competition) %></td>
+      </tr>
+    <% end %>
+  </tbody>
+</table>

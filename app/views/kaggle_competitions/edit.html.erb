@@ -1,0 +1,24 @@
+<h1>Edit <%= @competition.name %></h1>
+
+<%= form_with model: @competition, url: kaggle_competition_path(@competition) do |f| %>
+  <p>
+    <%= f.label :name %>
+    <%= f.text_field :name %>
+  </p>
+  <p>
+    <%= f.label :slug %>
+    <%= f.text_field :slug %>
+  </p>
+  <p>
+    <%= f.label :metric %>
+    <%= f.text_field :metric %>
+  </p>
+  <p>
+    <%= f.submit 'Save' %>
+    <%= link_to 'Cancel', kaggle_competitions_path %>
+  </p>
+<% end %>
+
+<p>
+  <%= button_to 'Delete Competition', kaggle_competition_path(@competition), method: :delete, class: 'btn-delete', form: { onsubmit: "return confirm('Delete this competition and all its experiments?')" } %>
+</p>
