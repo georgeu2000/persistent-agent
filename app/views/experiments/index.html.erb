@@ -39,7 +39,7 @@
             <%= experiment.status %>
           <% end %>
           <% unless experiment.status == 'completed' %>
-            <%= button_to '✕', experiment_path(experiment), method: :delete, data: { turbo_confirm: "Delete this experiment?" }, class: 'btn-delete' %>
+            <%= button_to '✕', experiment_path(experiment), method: :delete, class: 'btn-delete', form: { onsubmit: "return confirm('Delete this experiment?')" } %>
           <% end %>
         </td>
       </tr>
