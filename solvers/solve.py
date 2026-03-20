@@ -89,6 +89,41 @@ def preprocess(df, label_encoders=None):
     return df, features, label_encoders
 
 
+def validate_ensemble_config(config):
+    if 'models' not in config or not isinstance(config['models'], list) or len(config['models']) == 0:
+        raise ValueError("Ensemble config requires a non-empty 'models' list")
+    for i, sc in enumerate(config['models']):
+        if not isinstance(sc, dict) or 'model' not in sc:
+            raise ValueError(f"Ensemble sub-config at index {i} must be a dict with a 'model' key")
+    weights = config.get('weights')
+    if weights is not None:
+        if len(weights) != len(config['models']):
+            raise ValueError(f"weights length ({len(weights)}) != models length ({len(config['models'])})")
+        if any(w < 0 for w in weights):
+            raise ValueError("All weights must be >= 0")
+        if sum(weights) <= 0:
+            raise ValueError("Weights must sum to > 0")
+
+
+def normalize_weights(weights):
+    total = sum(weights)
+    return [w / total for w in weights]
+
+
+def fit_ensemble(sub_configs, weights, X_train, y_train):
+    models = [build_model(sc) for sc in sub_configs]
+    for m in models:
+        m.fit(X_train, y_train)
+    return models, normalize_weights(weights)
+
+
+def ensemble_predict(models, weights, X):
+    preds = np.zeros(len(X))
+    for model, w in zip(models, weights):
+        preds += w * get_probabilities(model, X)
+    return preds
+
+
 def train(config):
     train_df = pd.read_csv(os.path.join(DATA_DIR, 'train.csv'))
     train_df['Churn'] = train_df['Churn'].map({'Yes': 1, 'No': 0})
@@ -97,6 +132,12 @@ def train(config):
     X = train_df[features]
     y = train_df['Churn']
 
+    is_ensemble = config.get('model') == 'ensemble'
+    if is_ensemble:
+        validate_ensemble_config(config)
+        sub_configs = config['models']
+        raw_weights = config.get('weights', [1.0] * len(sub_configs))
+
     kf = StratifiedKFold(n_splits=config.get('n_folds', 5), shuffle=True, random_state=42)
     scores = []
 
@@ -104,9 +145,14 @@ def train(config):
         X_train, X_val = X.iloc[train_idx], X.iloc[val_idx]
         y_train, y_val = y.iloc[train_idx], y.iloc[val_idx]
 
-        model = build_model(config)
-        model.fit(X_train, y_train)
-        preds = get_probabilities(model, X_val)
+        if is_ensemble:
+            models, weights = fit_ensemble(sub_configs, raw_weights, X_train, y_train)
+            preds = ensemble_predict(models, weights, X_val)
+        else:
+            model = build_model(config)
+            model.fit(X_train, y_train)
+            preds = get_probabilities(model, X_val)
+
         scores.append(roc_auc_score(y_val, preds))
 
     return {'cv_score': float(np.mean(scores)), 'std': float(np.std(scores))}
@@ -125,9 +171,16 @@ def submit(config, experiment_id):
     y_train = train_df['Churn']
     X_test = test_df[features]
 
-    model = build_model(config)
-    model.fit(X_train, y_train)
-    preds = get_probabilities(model, X_test)
+    if config.get('model') == 'ensemble':
+        validate_ensemble_config(config)
+        sub_configs = config['models']
+        raw_weights = config.get('weights', [1.0] * len(sub_configs))
+        models, weights = fit_ensemble(sub_configs, raw_weights, X_train, y_train)
+        preds = ensemble_predict(models, weights, X_test)
+    else:
+        model = build_model(config)
+        model.fit(X_train, y_train)
+        preds = get_probabilities(model, X_test)
 
     submission = pd.DataFrame({'id': test_ids, 'Churn': preds})
     submissions_dir = os.path.join(DATA_DIR, 'submissions')

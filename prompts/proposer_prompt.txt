@@ -26,11 +26,16 @@ lda: solver ("svd"/"lsqr"/"eigen"), shrinkage ("auto"/float/null)
 qda: reg_param (float)
 mlp: hidden_layer_sizes (list of ints), learning_rate_init (float), max_iter (int), alpha (float), activation ("relu"/"tanh")
 
+ensemble: combine multiple models by weighted-averaging their predicted probabilities. Requires a "models" array where each entry is a full model config (with its own "model" key and parameters), and an optional "weights" array (floats, automatically normalized — defaults to equal weights).
+
 Return ONLY valid JSON with these keys:
 - reasoning: a string explaining your thought process
-- model: one of the model names above (required)
+- model: one of the model names above, or "ensemble" (required)
 - n_folds: integer (optional, default 5)
 - ...any model-specific parameters from the list above
+- For ensemble: "models" (array of model configs) and optionally "weights" (array of floats)
 
-Example:
+Examples:
 {"reasoning": "Trying XGBoost with deeper trees", "model": "xgboost", "max_depth": 8, "n_estimators": 500, "learning_rate": 0.03}
+
+{"reasoning": "Ensemble top boosting models with heavier weight on LightGBM", "model": "ensemble", "models": [{"model": "lightgbm", "n_estimators": 500, "learning_rate": 0.03}, {"model": "xgboost", "max_depth": 8, "n_estimators": 400}, {"model": "catboost", "iterations": 500}], "weights": [0.5, 0.3, 0.2]}
