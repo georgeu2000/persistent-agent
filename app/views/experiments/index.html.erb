@@ -4,8 +4,8 @@
   <thead>
     <tr>
       <th>Config</th>
-      <th>Results</th>
       <th>Reasoning</th>
+      <th>Results</th>
       <th>Created</th>
       <th></th>
     </tr>
@@ -14,19 +14,21 @@
     <% @experiments.each do |experiment| %>
       <tr class="row-<%= experiment.status %>">
         <td class="col-hash"><%= render_hash(experiment.config) %></td>
+        <td class="col-reasoning"><%= experiment.reasoning %></td>
         <td class="col-results">
           <% if experiment.results.present? %>
             <strong><%= number_with_precision(experiment.results['cv_score'], precision: 4) %></strong>
             <span class="results-std">&plusmn; <%= number_with_precision(experiment.results['std'], precision: 4) %></span>
           <% end %>
         </td>
-        <td class="col-reasoning"><%= experiment.reasoning %></td>
         <td class="col-date"><%= experiment.created_at&.strftime('%-m/%-d/%Y %-l:%M %p') %></td>
         <td class="col-status">
           <% if experiment.status == 'completed' %>
             <span class="status-completed" title="Completed">&#x2705;</span>
           <% elsif experiment.status == 'pending' %>
             <span class="status-pending" title="Pending">&#x23F3;</span>
+          <% elsif experiment.status == 'running' %>
+            <span class="status-running" title="Running">&#x1F525;</span>
           <% else %>
             <%= experiment.status %>
           <% end %>

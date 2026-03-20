@@ -1,0 +1,11 @@
+<% label = item["model"] || item[:model] || "item" %>
+<% params = item.except("model", :model) %>
+<% color_class = ApplicationHelper::MODEL_COLORS[label] || "model-default" %>
+<div class="model-item <%= color_class %>">
+  <span class="model-badge"><%= label %></span>
+  <div class="model-params">
+    <% params.each do |pk, pv| %>
+      <span class="param"><span class="param-key"><%= pk %></span> <%= pv %></span>
+    <% end %>
+  </div>
+</div>

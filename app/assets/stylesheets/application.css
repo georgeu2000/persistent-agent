@@ -45,9 +45,9 @@ tr:hover { background: #f8f9fa; }
 .row-pending { opacity: 0.7; }
 
 .col-hash {
-  font-size: 0.85rem;
-  line-height: 1.6;
-  white-space: nowrap;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  max-width: 300px;
 }
 
 .col-results {
@@ -61,7 +61,8 @@ tr:hover { background: #f8f9fa; }
 }
 
 .col-reasoning {
-  max-width: 400px;
+  max-width: 600px;
+  min-width: 300px;
   color: #495057;
 }
 
@@ -75,3 +76,86 @@ tr:hover { background: #f8f9fa; }
   text-align: center;
   font-size: 1.2rem;
 }
+
+.config-entry {
+  margin-bottom: 0.4rem;
+}
+
+.config-label {
+  font-weight: 600;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #868e96;
+  margin-bottom: 0.3rem;
+}
+
+.model-item {
+  margin: 0.4rem 0;
+  padding: 0.5rem 0.6rem;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  white-space: normal;
+  border-left: 3px solid;
+}
+
+.model-badge {
+  display: inline-block;
+  font-weight: 700;
+  font-size: 0.75rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 3px;
+  margin-bottom: 0.3rem;
+  color: white;
+}
+
+.model-params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.param {
+  display: inline-block;
+  background: rgba(255,255,255,0.7);
+  padding: 0.15rem 0.45rem;
+  border-radius: 3px;
+  font-size: 0.75rem;
+  color: #495057;
+}
+
+.param-key {
+  color: #868e96;
+  margin-right: 0.15rem;
+}
+
+/* Model color themes */
+.model-blue {
+  background: #e7f5ff;
+  border-left-color: #339af0;
+}
+.model-blue .model-badge { background: #339af0; }
+
+.model-purple {
+  background: #f3f0ff;
+  border-left-color: #845ef7;
+}
+.model-purple .model-badge { background: #845ef7; }
+
+.model-green {
+  background: #ebfbee;
+  border-left-color: #51cf66;
+}
+.model-green .model-badge { background: #40c057; }
+
+.model-amber {
+  background: #fff9db;
+  border-left-color: #fab005;
+}
+.model-amber .model-badge { background: #f59f00; }
+
+.model-default {
+  background: #f1f3f5;
+  border-left-color: #adb5bd;
+}
+.model-default .model-badge { background: #868e96; }
