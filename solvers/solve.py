@@ -181,7 +181,6 @@ def train(config):
 
 
 def submit(config, experiment_id):
-    config = enforce_limits(copy.deepcopy(config))
     train_df = pd.read_csv(os.path.join(DATA_DIR, 'train.csv'))
     train_df['Churn'] = train_df['Churn'].map({'Yes': 1, 'No': 0})
     train_df, features, label_encoders = preprocess(train_df)
