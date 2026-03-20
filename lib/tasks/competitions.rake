@@ -1,6 +1,6 @@
 COMPETITIONS = [
   { slug: "titanic", metric: "accuracy" },
-  { slug: "predict-customer-churn", metric: "roc_auc" },
+  { slug: "predict-customer-churn", metric: "roc_auc" }
 ].freeze
 
 namespace :competitions do
