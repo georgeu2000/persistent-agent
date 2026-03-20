@@ -23,7 +23,7 @@
           <% end %>
         </td>
         <td class="col-duration"><%= format_duration(experiment.results&.dig('duration_seconds')) %></td>
-        <td class="col-date"><%= experiment.created_at&.strftime('%-m/%-d/%Y %-l:%M %p') %></td>
+        <td class="col-date"><time datetime="<%= experiment.created_at&.iso8601 %>"></time></td>
         <td class="col-status">
           <% if experiment.status == 'completed' %>
             <span class="status-completed" title="Completed">&#x2705;</span>
@@ -46,3 +46,10 @@
     <% end %>
   </tbody>
 </table>
+
+<script>
+  document.querySelectorAll('time[datetime]').forEach(function(el) {
+    var d = new Date(el.getAttribute('datetime'));
+    el.textContent = d.toLocaleString();
+  });
+</script>
