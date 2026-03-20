@@ -14,10 +14,10 @@ leaderboard = `#{kaggle_bin} competitions leaderboard #{competition.slug} --show
 submissions = `#{kaggle_bin} competitions submissions #{competition.slug} 2>&1`.strip
 
 # build submitted experiments text (CV → LB mapping)
-submitted = competition.experiments.where(:submitted_at.ne => nil, :leaderboard_score.ne => nil).to_a
+submitted = competition.experiments.where(:submitted_at.ne => nil, :kaggle_public_score.ne => nil).to_a
 submitted_text = if submitted.any?
   submitted.map { |e|
-    "- CV #{e.results&.dig('cv_score')&.round(4)} → LB #{e.leaderboard_score.round(4)}"
+    "- CV #{e.results&.dig('cv_score')&.round(4)} → LB #{e.kaggle_public_score.round(4)}"
   }.join("\n")
 else
   "None yet"

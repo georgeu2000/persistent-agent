@@ -15,6 +15,7 @@ gem "ruby-openai", "8.3.0"
 gem "awesome_print"
 gem "mongoid", "~> 9.0"
 gem "ostruct"
+gem "csv"
 
 # Reduces boot times through caching; required in config/boot.rb
 gem "bootsnap", require: false

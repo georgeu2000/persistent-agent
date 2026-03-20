@@ -7,7 +7,7 @@ class Experiment
   field :results, type: Hash
   field :status, type: String, default: "pending"
   field :submitted_at, type: Time
-  field :leaderboard_score, type: Float
+  field :kaggle_public_score, type: Float
 
   belongs_to :kaggle_competition
 end

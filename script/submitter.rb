@@ -1,5 +1,6 @@
 require_relative '../config/environment'
 require_relative '../lib/format_model'
+require_relative '../lib/kaggle_scores'
 
 PYTHON = File.expand_path('../venv/bin/python3', __dir__)
 
@@ -36,21 +37,15 @@ system(kaggle_cmd)
 best.update(submitted_at: Time.now)
 
 # poll for leaderboard score
-print "Getting leaderboard score from Kaggle..."
+print "\nGetting leaderboard score from Kaggle..."
 10.times do
   sleep 15
-  output = `#{kaggle_bin} competitions submissions #{competition.slug} 2>&1`
-  output.each_line do |line|
-    next unless line.include?(best.id.to_s)
-    next unless line.include?('SubmissionStatus.COMPLETE')
-    # publicScore is the second-to-last column
-    cols = line.split(/\s{2,}/)
-    score = cols[-2]&.strip
-    if score&.match?(/^\d+\.\d+$/)
-      best.update(leaderboard_score: score.to_f)
-      puts "\nLeaderboard score: #{score}"
-      exit
-    end
+  output = `#{kaggle_bin} competitions submissions --csv #{competition.slug} 2>&1`
+  score = KaggleScores.parse_score(output, best.id)
+  if score
+    best.update(kaggle_public_score: score)
+    puts "\nLeaderboard score: #{score}"
+    exit
   end
   print "."
 end
