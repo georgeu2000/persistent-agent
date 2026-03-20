@@ -16,8 +16,9 @@ except ModuleNotFoundError:
 
 DATA_DIR = 'data/predict-customer-churn'
 
-MAX_N_FOLDS = 5
+MAX_N_FOLDS = 3
 MAX_ITERATIONS = 500
+MAX_ENSEMBLE_MODELS = 3
 _ITERATION_KEYS = {'n_estimators', 'iterations', 'max_iter'}
 
 
@@ -33,6 +34,9 @@ def validate_limits(config):
         if key in config and config[key] > MAX_ITERATIONS:
             errors.append(f"{key}={config[key]} exceeds max {MAX_ITERATIONS}")
     if config.get('model') == 'ensemble':
+        num_models = len(config.get('models', []))
+        if num_models > MAX_ENSEMBLE_MODELS:
+            errors.append(f"ensemble has {num_models} models, max is {MAX_ENSEMBLE_MODELS}")
         for i, sub in enumerate(config.get('models', [])):
             for err in validate_limits(sub):
                 errors.append(f"models[{i}]: {err}")
@@ -160,7 +164,7 @@ def train(config):
         sub_configs = config['models']
         raw_weights = config.get('weights', [1.0] * len(sub_configs))
 
-    kf = StratifiedKFold(n_splits=config.get('n_folds', 5), shuffle=True, random_state=42)
+    kf = StratifiedKFold(n_splits=config.get('n_folds', 3), shuffle=True, random_state=42)
     scores = []
 
     for train_idx, val_idx in kf.split(X, y):

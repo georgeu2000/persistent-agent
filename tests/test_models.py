@@ -5,7 +5,7 @@ from solvers.models import MODEL_REGISTRY
 from solvers.solve import (
     build_model, get_probabilities, ensemble_predict, normalize_weights,
     fit_ensemble, validate_ensemble_config, validate_limits,
-    MAX_N_FOLDS, MAX_ITERATIONS,
+    MAX_N_FOLDS, MAX_ITERATIONS, MAX_ENSEMBLE_MODELS,
 )
 
 N_ROWS = 200
@@ -148,3 +148,18 @@ def test_validate_limits_rejects_ensemble_sub_models():
     }
     errors = validate_limits(config)
     assert len(errors) == 4  # n_folds + 3 sub-models
+
+
+def test_validate_limits_rejects_too_many_ensemble_models():
+    config = {
+        "model": "ensemble",
+        "n_folds": 3,
+        "models": [
+            {"model": "xgboost", "n_estimators": 100},
+            {"model": "lightgbm", "n_estimators": 100},
+            {"model": "catboost", "iterations": 100},
+            {"model": "xgboost", "n_estimators": 200},
+        ],
+    }
+    errors = validate_limits(config)
+    assert any("max is 3" in e for e in errors)
