@@ -21,7 +21,8 @@ namespace :competitions do
 
       FileUtils.mkdir_p(data_path)
       puts "#{slug}: downloading..."
-      system("kaggle competitions download -c #{slug} -p #{data_path}") || abort("Failed to download #{slug}")
+      kaggle_bin = File.expand_path("../../venv/bin/kaggle", __dir__)
+      system("#{kaggle_bin} competitions download -c #{slug} -p #{data_path}") || abort("Failed to download #{slug}")
 
       Dir.glob("#{data_path}/*.zip").each do |zip|
         system("unzip -o #{zip} -d #{data_path}")
