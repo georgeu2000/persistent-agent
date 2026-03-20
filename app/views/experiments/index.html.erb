@@ -8,6 +8,7 @@
       <th>Results</th>
       <th>Duration</th>
       <th>Created</th>
+      <th>Submitted</th>
       <th></th>
     </tr>
   </thead>
@@ -24,6 +25,7 @@
         </td>
         <td class="col-duration"><%= format_duration(experiment.results&.dig('duration_seconds')) %></td>
         <td class="col-date"><time datetime="<%= experiment.created_at&.iso8601 %>"></time></td>
+        <td class="col-date"><% if experiment.submitted_at %><time datetime="<%= experiment.submitted_at.iso8601 %>"></time><% end %></td>
         <td class="col-status">
           <% if experiment.status == 'completed' %>
             <span class="status-completed" title="Completed">&#x2705;</span>
