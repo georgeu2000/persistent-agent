@@ -15,8 +15,8 @@ __pycache__/
 /tmp
 /log
 
-# Generated submission files
-data/*/submissions/
+# Dataset files
+data/
 
 # CatBoost training logs
 catboost_info/
