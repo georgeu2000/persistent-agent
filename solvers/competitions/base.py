@@ -53,6 +53,14 @@ class CompetitionBase(ABC):
         classifiers for regressors, change default params, etc."""
         return entry
 
+    def prepare_features(self, X):
+        """Strip metadata columns before training/prediction. Override if needed."""
+        return X
+
+    def get_cv_groups(self, X):
+        """Return group labels for GroupKFold, or None for ungrouped CV."""
+        return None
+
     def get_cv_splitter(self, config):
         """Return a cross-validation splitter. Override for custom CV strategies."""
         n_folds = config.get("n_folds", 3)

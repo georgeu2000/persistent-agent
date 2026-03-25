@@ -124,18 +124,21 @@ def train(slug, config):
         raw_weights = config.get('weights', [1.0] * len(sub_configs))
 
     splitter = comp.get_cv_splitter(config)
+    groups = comp.get_cv_groups(X)
     scores = []
 
-    for train_idx, val_idx in splitter.split(X, y):
+    split_args = (X, y) if groups is None else (X, y, groups)
+    for train_idx, val_idx in splitter.split(*split_args):
         X_train, X_val = X.iloc[train_idx], X.iloc[val_idx]
         y_train, y_val = y.iloc[train_idx], y.iloc[val_idx]
 
+        X_train_clean = comp.prepare_features(X_train)
         if is_ensemble:
-            models, weights = fit_ensemble(sub_configs, raw_weights, X_train, y_train, comp)
+            models, weights = fit_ensemble(sub_configs, raw_weights, X_train_clean, y_train, comp)
             preds = ensemble_predict(comp, models, weights, X_val)
         else:
             model = build_model(config, comp)
-            model.fit(X_train, y_train)
+            model.fit(X_train_clean, y_train)
             preds = comp.predict(model, X_val)
 
         scores.append(comp.score(y_val, preds))
@@ -147,15 +150,16 @@ def submit(slug, config, experiment_id):
     comp = get_competition(slug)
     X_train, y_train, X_test, test_ids = comp.load_data()
 
+    X_train_clean = comp.prepare_features(X_train)
     if config.get('model') == 'ensemble':
         validate_ensemble_config(config)
         sub_configs = config['models']
         raw_weights = config.get('weights', [1.0] * len(sub_configs))
-        models, weights = fit_ensemble(sub_configs, raw_weights, X_train, y_train, comp)
+        models, weights = fit_ensemble(sub_configs, raw_weights, X_train_clean, y_train, comp)
         preds = ensemble_predict(comp, models, weights, X_test)
     else:
         model = build_model(config, comp)
-        model.fit(X_train, y_train)
+        model.fit(X_train_clean, y_train)
         preds = comp.predict(model, X_test)
 
     submission = comp.format_submission(test_ids, preds)
