@@ -4,17 +4,12 @@ import os
 import importlib
 import pandas as pd
 import numpy as np
-from sklearn.model_selection import StratifiedKFold
-from sklearn.metrics import roc_auc_score
-from sklearn.preprocessing import LabelEncoder, StandardScaler
+from sklearn.preprocessing import StandardScaler
 from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
-try:
-    from solvers.models import MODEL_REGISTRY, SKIP_KEYS
-except ModuleNotFoundError:
-    from models import MODEL_REGISTRY, SKIP_KEYS
-
-DATA_DIR = 'data/predict-customer-churn'
+from solvers.models import MODEL_REGISTRY, SKIP_KEYS
+from solvers.competitions.base import get_competition
+import solvers.competitions.customer_churn  # noqa: F401 — register plugin
 
 MAX_N_FOLDS = 3
 MAX_ITERATIONS = 500
@@ -91,30 +86,6 @@ def get_probabilities(model, X):
         raise ValueError(f"Model {type(model).__name__} has no predict_proba or decision_function")
 
 
-def preprocess(df, label_encoders=None):
-    df['TotalCharges'] = pd.to_numeric(df['TotalCharges'], errors='coerce')
-    df['TotalCharges'] = df['TotalCharges'].fillna(0.0)
-
-    drop_cols = ['id', 'Churn']
-    features = [c for c in df.columns if c not in drop_cols]
-
-    fit_encoders = label_encoders is None
-    if fit_encoders:
-        label_encoders = {}
-
-    for col in features:
-        if not pd.api.types.is_numeric_dtype(df[col]):
-            if fit_encoders:
-                le = LabelEncoder()
-                df[col] = le.fit_transform(df[col].astype(str))
-                label_encoders[col] = le
-            else:
-                le = label_encoders[col]
-                df[col] = le.transform(df[col].astype(str))
-
-    return df, features, label_encoders
-
-
 def validate_ensemble_config(config):
     if 'models' not in config or not isinstance(config['models'], list) or len(config['models']) == 0:
         raise ValueError("Ensemble config requires a non-empty 'models' list")
@@ -150,13 +121,9 @@ def ensemble_predict(models, weights, X):
     return preds
 
 
-def train(config):
-    train_df = pd.read_csv(os.path.join(DATA_DIR, 'train.csv'))
-    train_df['Churn'] = train_df['Churn'].map({'Yes': 1, 'No': 0})
-    train_df, features, _ = preprocess(train_df)
-
-    X = train_df[features]
-    y = train_df['Churn']
+def train(slug, config):
+    comp = get_competition(slug)
+    X, y, _, _ = comp.load_data()
 
     is_ensemble = config.get('model') == 'ensemble'
     if is_ensemble:
@@ -164,10 +131,10 @@ def train(config):
         sub_configs = config['models']
         raw_weights = config.get('weights', [1.0] * len(sub_configs))
 
-    kf = StratifiedKFold(n_splits=config.get('n_folds', 3), shuffle=True, random_state=42)
+    splitter = comp.get_cv_splitter(config)
     scores = []
 
-    for train_idx, val_idx in kf.split(X, y):
+    for train_idx, val_idx in splitter.split(X, y):
         X_train, X_val = X.iloc[train_idx], X.iloc[val_idx]
         y_train, y_val = y.iloc[train_idx], y.iloc[val_idx]
 
@@ -179,23 +146,14 @@ def train(config):
             model.fit(X_train, y_train)
             preds = get_probabilities(model, X_val)
 
-        scores.append(roc_auc_score(y_val, preds))
+        scores.append(comp.score(y_val, preds))
 
     return {'cv_score': float(np.mean(scores)), 'std': float(np.std(scores))}
 
 
-def submit(config, experiment_id):
-    train_df = pd.read_csv(os.path.join(DATA_DIR, 'train.csv'))
-    train_df['Churn'] = train_df['Churn'].map({'Yes': 1, 'No': 0})
-    train_df, features, label_encoders = preprocess(train_df)
-
-    test_df = pd.read_csv(os.path.join(DATA_DIR, 'test.csv'))
-    test_ids = test_df['id']
-    test_df, _, _ = preprocess(test_df, label_encoders=label_encoders)
-
-    X_train = train_df[features]
-    y_train = train_df['Churn']
-    X_test = test_df[features]
+def submit(slug, config, experiment_id):
+    comp = get_competition(slug)
+    X_train, y_train, X_test, test_ids = comp.load_data()
 
     if config.get('model') == 'ensemble':
         validate_ensemble_config(config)
@@ -208,8 +166,8 @@ def submit(config, experiment_id):
         model.fit(X_train, y_train)
         preds = get_probabilities(model, X_test)
 
-    submission = pd.DataFrame({'id': test_ids, 'Churn': preds})
-    submissions_dir = os.path.join(DATA_DIR, 'submissions')
+    submission = comp.format_submission(test_ids, preds)
+    submissions_dir = os.path.join(comp.data_dir, 'submissions')
     os.makedirs(submissions_dir, exist_ok=True)
     filename = os.path.join(submissions_dir, f"submission_{experiment_id}.csv")
     submission.to_csv(filename, index=False)
@@ -219,16 +177,20 @@ def submit(config, experiment_id):
 
 if __name__ == '__main__':
     mode = sys.argv[1]
-    config = json.loads(sys.argv[2])
 
     if mode == 'validate':
+        config = json.loads(sys.argv[2])
         errors = validate_limits(config)
         result = {'valid': len(errors) == 0, 'errors': errors}
     elif mode == 'train':
-        result = train(config)
+        slug = sys.argv[2]
+        config = json.loads(sys.argv[3])
+        result = train(slug, config)
     elif mode == 'submit':
-        experiment_id = sys.argv[3]
-        result = submit(config, experiment_id)
+        slug = sys.argv[2]
+        config = json.loads(sys.argv[3])
+        experiment_id = sys.argv[4]
+        result = submit(slug, config, experiment_id)
     else:
         result = {'error': f'Unknown mode: {mode}'}
 

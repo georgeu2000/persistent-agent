@@ -1,0 +1,54 @@
+import os
+
+import numpy as np
+import pandas as pd
+from sklearn.metrics import roc_auc_score
+from sklearn.preprocessing import OrdinalEncoder
+
+from .base import CompetitionBase, register_competition
+
+
+class CustomerChurnCompetition(CompetitionBase):
+    slug = "playground-series-s6e3"
+    metric_name = "roc_auc"
+    higher_is_better = True
+
+    def load_data(self):
+        train_df = pd.read_csv(os.path.join(self.data_dir, "train.csv"))
+        test_df = pd.read_csv(os.path.join(self.data_dir, "test.csv"))
+
+        train_df = self._fix_total_charges(train_df)
+        test_df = self._fix_total_charges(test_df)
+
+        y_train = train_df["Churn"].map({"Yes": 1, "No": 0})
+
+        drop_cols = ["id", "Churn"]
+        features = [c for c in train_df.columns if c not in drop_cols]
+
+        cat_cols = [col for col in features if not pd.api.types.is_numeric_dtype(train_df[col])]
+        if cat_cols:
+            encoder = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
+            train_df[cat_cols] = encoder.fit_transform(train_df[cat_cols].astype(str))
+            test_df[cat_cols] = encoder.transform(test_df[cat_cols].astype(str))
+
+        X_train = train_df[features]
+        test_ids = test_df["id"]
+        X_test = test_df[features]
+
+        return X_train, y_train, X_test, test_ids
+
+    def score(self, y_true, y_pred):
+        return float(roc_auc_score(y_true, y_pred))
+
+    def format_submission(self, test_ids, predictions):
+        return pd.DataFrame({"id": test_ids, "Churn": predictions})
+
+    @staticmethod
+    def _fix_total_charges(df):
+        df = df.copy()
+        df["TotalCharges"] = pd.to_numeric(df["TotalCharges"], errors="coerce")
+        df["TotalCharges"] = df["TotalCharges"].fillna(0.0)
+        return df
+
+
+register_competition(CustomerChurnCompetition)

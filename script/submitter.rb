@@ -1,6 +1,8 @@
 require_relative '../config/environment'
 require_relative '../lib/format_model'
 require_relative '../lib/kaggle_scores'
+require 'open3'
+require 'shellwords'
 
 PYTHON = File.expand_path('../venv/bin/python3', __dir__)
 
@@ -23,16 +25,18 @@ puts "CV score:   #{best.results['cv_score'].round(4)}"
 puts "Model:      #{format_model(best.config)}"
 
 # generate submission CSV
-result = JSON.parse(`#{PYTHON} solvers/solve.py submit '#{best.config.to_json}' #{best.id}`)
+stdout, status = Open3.capture2(PYTHON, 'solvers/solve.py', 'submit', competition.slug, best.config.to_json, best.id.to_s)
+raise "submit failed with exit code #{status.exitstatus}" unless status.success?
+result = JSON.parse(stdout)
 submission_file = result['submission_file']
 puts "Submission file: #{submission_file}"
 
 # submit to kaggle
 message = "Experiment #{best.id} - CV #{best.results['cv_score'].round(6)}"
 kaggle_bin = 'venv/bin/kaggle'
-kaggle_cmd = "#{kaggle_bin} competitions submit -c #{competition.slug} -f #{submission_file} -m '#{message}'"
-puts "Submitting: #{kaggle_cmd}"
-system(kaggle_cmd)
+kaggle_cmd = [ kaggle_bin, 'competitions', 'submit', '-c', competition.slug, '-f', submission_file, '-m', message ]
+puts "Submitting: #{kaggle_cmd.shelljoin}"
+system(*kaggle_cmd)
 
 best.update(submitted_at: Time.now)
 
@@ -40,7 +44,7 @@ best.update(submitted_at: Time.now)
 print "\nGetting leaderboard score from Kaggle..."
 10.times do
   sleep 15
-  output = `#{kaggle_bin} competitions submissions --csv #{competition.slug} 2>&1`
+  output, _ = Open3.capture2e(kaggle_bin, 'competitions', 'submissions', '--csv', competition.slug)
   score = KaggleScores.parse_score(output, best.id)
   if score
     best.update(kaggle_public_score: score)
