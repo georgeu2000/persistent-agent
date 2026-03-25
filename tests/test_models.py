@@ -3,10 +3,17 @@ import pandas as pd
 import pytest
 from solvers.models import MODEL_REGISTRY
 from solvers.solve import (
-    build_model, get_probabilities, ensemble_predict, normalize_weights,
+    build_model, ensemble_predict, normalize_weights,
     fit_ensemble, validate_ensemble_config, validate_limits,
     MAX_N_FOLDS, MAX_ITERATIONS, MAX_ENSEMBLE_MODELS,
 )
+from solvers.competitions.customer_churn import CustomerChurnCompetition
+
+_churn = CustomerChurnCompetition()
+
+
+def get_probabilities(model, X):
+    return _churn.predict(model, X)
 
 N_ROWS = 200
 N_FEATURES = 19
@@ -43,7 +50,7 @@ def test_ensemble_sanity(dummy_data):
         {"model": "random_forest", "n_estimators": 50},
     ]
     models, weights = fit_ensemble(sub_configs, [0.6, 0.4], X, y)
-    preds = ensemble_predict(models, weights, X)
+    preds = ensemble_predict(_churn, models, weights, X)
 
     assert preds.shape == (N_ROWS,)
     assert np.all(preds >= 0) and np.all(preds <= 1)
@@ -56,7 +63,7 @@ def test_ensemble_equal_weights(dummy_data):
         {"model": "random_forest", "n_estimators": 50},
     ]
     models, weights = fit_ensemble(sub_configs, [1.0, 1.0], X, y)
-    preds = ensemble_predict(models, weights, X)
+    preds = ensemble_predict(_churn, models, weights, X)
 
     p0 = get_probabilities(models[0], X)
     p1 = get_probabilities(models[1], X)

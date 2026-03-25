@@ -46,11 +46,13 @@ def _resolve_class(cls_or_str):
     return cls_or_str
 
 
-def build_model(config):
+def build_model(config, comp=None):
     model_name = config.get('model', 'lightgbm')
     if model_name not in MODEL_REGISTRY:
         raise ValueError(f"Unknown model '{model_name}'. Available: {', '.join(sorted(MODEL_REGISTRY))}")
-    entry = MODEL_REGISTRY[model_name]
+    entry = dict(MODEL_REGISTRY[model_name])
+    if comp is not None:
+        entry = comp.adjust_model_entry(entry)
     cls = _resolve_class(entry['class'])
 
     params = dict(entry['default_params'])
@@ -76,16 +78,6 @@ def build_model(config):
     return model
 
 
-def get_probabilities(model, X):
-    if hasattr(model, 'predict_proba'):
-        return model.predict_proba(X)[:, 1]
-    elif hasattr(model, 'decision_function'):
-        from scipy.special import expit
-        return expit(model.decision_function(X))
-    else:
-        raise ValueError(f"Model {type(model).__name__} has no predict_proba or decision_function")
-
-
 def validate_ensemble_config(config):
     if 'models' not in config or not isinstance(config['models'], list) or len(config['models']) == 0:
         raise ValueError("Ensemble config requires a non-empty 'models' list")
@@ -107,17 +99,17 @@ def normalize_weights(weights):
     return [w / total for w in weights]
 
 
-def fit_ensemble(sub_configs, weights, X_train, y_train):
-    models = [build_model(sc) for sc in sub_configs]
+def fit_ensemble(sub_configs, weights, X_train, y_train, comp=None):
+    models = [build_model(sc, comp) for sc in sub_configs]
     for m in models:
         m.fit(X_train, y_train)
     return models, normalize_weights(weights)
 
 
-def ensemble_predict(models, weights, X):
+def ensemble_predict(comp, models, weights, X):
     preds = np.zeros(len(X))
     for model, w in zip(models, weights):
-        preds += w * get_probabilities(model, X)
+        preds += w * comp.predict(model, X)
     return preds
 
 
@@ -139,12 +131,12 @@ def train(slug, config):
         y_train, y_val = y.iloc[train_idx], y.iloc[val_idx]
 
         if is_ensemble:
-            models, weights = fit_ensemble(sub_configs, raw_weights, X_train, y_train)
-            preds = ensemble_predict(models, weights, X_val)
+            models, weights = fit_ensemble(sub_configs, raw_weights, X_train, y_train, comp)
+            preds = ensemble_predict(comp, models, weights, X_val)
         else:
-            model = build_model(config)
+            model = build_model(config, comp)
             model.fit(X_train, y_train)
-            preds = get_probabilities(model, X_val)
+            preds = comp.predict(model, X_val)
 
         scores.append(comp.score(y_val, preds))
 
@@ -159,12 +151,12 @@ def submit(slug, config, experiment_id):
         validate_ensemble_config(config)
         sub_configs = config['models']
         raw_weights = config.get('weights', [1.0] * len(sub_configs))
-        models, weights = fit_ensemble(sub_configs, raw_weights, X_train, y_train)
-        preds = ensemble_predict(models, weights, X_test)
+        models, weights = fit_ensemble(sub_configs, raw_weights, X_train, y_train, comp)
+        preds = ensemble_predict(comp, models, weights, X_test)
     else:
-        model = build_model(config)
+        model = build_model(config, comp)
         model.fit(X_train, y_train)
-        preds = get_probabilities(model, X_test)
+        preds = comp.predict(model, X_test)
 
     submission = comp.format_submission(test_ids, preds)
     submissions_dir = os.path.join(comp.data_dir, 'submissions')

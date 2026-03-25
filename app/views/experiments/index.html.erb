@@ -11,6 +11,7 @@
 <table>
   <thead>
     <tr>
+      <th>Competition</th>
       <th>Config</th>
       <th>Reasoning</th>
       <th>Results</th>
@@ -24,6 +25,7 @@
   <tbody>
     <% @experiments.each do |experiment| %>
       <tr class="row-<%= experiment.status %>">
+        <td class="col-competition"><%= experiment.kaggle_competition&.name %></td>
         <td class="col-hash"><%= render_hash(experiment.config) %></td>
         <td class="col-reasoning"><%= experiment.reasoning %></td>
         <td class="col-results">
@@ -42,7 +44,7 @@
           <% elsif experiment.status == 'pending' %>
             <span class="status-pending" title="Pending">&#x23F3;</span>
           <% elsif experiment.status == 'running' %>
-            <span class="status-running" title="Running">&#x1F52C;</span>
+            <span class="status-running" title="Running">&#x1F3C3;</span>
           <% elsif experiment.status == 'failed' %>
             <span class="status-failed" title="Failed">&#x274C;</span>
           <% elsif experiment.status == 'invalid' %>

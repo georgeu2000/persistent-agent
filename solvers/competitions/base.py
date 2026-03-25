@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 
 import pandas as pd
-from sklearn.model_selection import StratifiedKFold
+from sklearn.model_selection import KFold
 
 
 _REGISTRY = {}
@@ -44,10 +44,19 @@ class CompetitionBase(ABC):
     def format_submission(self, test_ids, predictions):
         """Build the submission DataFrame for Kaggle upload."""
 
+    def predict(self, model, X):
+        """Get predictions from a fitted model. Override for classification."""
+        return model.predict(X)
+
+    def adjust_model_entry(self, entry):
+        """Adjust a MODEL_REGISTRY entry for this competition. Override to swap
+        classifiers for regressors, change default params, etc."""
+        return entry
+
     def get_cv_splitter(self, config):
         """Return a cross-validation splitter. Override for custom CV strategies."""
         n_folds = config.get("n_folds", 3)
-        return StratifiedKFold(n_splits=n_folds, shuffle=True, random_state=42)
+        return KFold(n_splits=n_folds, shuffle=True, random_state=42)
 
 
 def register_competition(cls):

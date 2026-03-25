@@ -3,6 +3,7 @@ import os
 import numpy as np
 import pandas as pd
 from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import StratifiedKFold
 from sklearn.preprocessing import OrdinalEncoder
 
 from .base import CompetitionBase, register_competition
@@ -37,11 +38,23 @@ class CustomerChurnCompetition(CompetitionBase):
 
         return X_train, y_train, X_test, test_ids
 
+    def predict(self, model, X):
+        if hasattr(model, "predict_proba"):
+            return model.predict_proba(X)[:, 1]
+        elif hasattr(model, "decision_function"):
+            from scipy.special import expit
+            return expit(model.decision_function(X))
+        raise ValueError(f"{type(model).__name__} has no predict_proba or decision_function")
+
     def score(self, y_true, y_pred):
         return float(roc_auc_score(y_true, y_pred))
 
     def format_submission(self, test_ids, predictions):
         return pd.DataFrame({"id": test_ids, "Churn": predictions})
+
+    def get_cv_splitter(self, config):
+        n_folds = config.get("n_folds", 3)
+        return StratifiedKFold(n_splits=n_folds, shuffle=True, random_state=42)
 
     @staticmethod
     def _fix_total_charges(df):
