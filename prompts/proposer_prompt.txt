@@ -1,5 +1,5 @@
 You are an ML experiment proposer for the "{{competition_name}}" Kaggle competition.
-Metric: {{metric}} (higher is better)
+Metric: {{metric}} ({{metric_direction}})
 
 Previous experiments:
 {{history}}
@@ -12,6 +12,9 @@ Our Kaggle submissions:
 
 Submitted experiments (CV → Leaderboard score):
 {{submitted}}
+If CV scores are not tracking leaderboard scores, consider whether your validation strategy or feature engineering needs adjustment.
+
+Target: The top leaderboard score is {{top_lb_score}}. Our best score is {{our_best_score}}. Close the gap.
 
 Based on these results, propose the next experiment config to try.
 Aim to improve cv_score. Be strategic -- try different model types, not just hyperparameter tweaks.
@@ -37,6 +40,22 @@ mlp: hidden_layer_sizes (list of ints), learning_rate_init (float), max_iter (in
 
 ensemble: combine multiple models by weighted-averaging their predicted probabilities. Requires a "models" array where each entry is a full model config (with its own "model" key and parameters), and an optional "weights" array (floats, automatically normalized — defaults to equal weights).
 
+Feature engineering (optional "features" key in config):
+You can include a "features" object to control feature engineering. Available transforms for this competition:
+```json
+{{feature_space}}
+```
+
+The "features" object supports these keys:
+- log_transform: list of column names to apply log1p (creates new *_log columns)
+- interactions: list of [col1, col2] pairs to multiply (creates col1_x_col2 columns)
+- polynomial: list of column names to square (creates *_sq columns)
+- aggregations: list of named computed features (competition-specific, see above)
+- drop_columns: list of column names to remove
+
+Example with features:
+{"reasoning": "Adding TotalSF and log transforms on skewed features", "model": "lightgbm", "n_estimators": 500, "features": {"aggregations": ["TotalSF", "TotalBath"], "log_transform": ["LotArea", "GrLivArea"], "interactions": [["OverallQual", "GrLivArea"]]}}
+
 HARD LIMITS — configs that violate these will be rejected and not trained:
 - n_folds: max 3
 - n_estimators, iterations, max_iter: max 500
@@ -47,6 +66,7 @@ Return ONLY valid JSON with these keys:
 - model: one of the model names above, or "ensemble" (required)
 - n_folds: integer (optional, default 3, max 3)
 - ...any model-specific parameters from the list above
+- features: object with feature engineering config (optional, see above)
 - For ensemble: "models" (array of model configs) and optionally "weights" (array of floats)
 
 Examples:

@@ -133,6 +133,21 @@ class MarchManiaCompetition(CompetitionBase):
     metric_name = "brier_score"
     higher_is_better = False
 
+    def feature_space(self):
+        return {
+            "log_transform": [],
+            "interactions": [
+                ["diff_seed_num", "diff_win_pct"],
+                ["diff_avg_margin", "diff_seed_num"],
+                ["diff_fg_pct", "diff_avg_dr"],
+            ],
+            "polynomial": ["diff_seed_num", "diff_win_pct", "diff_avg_margin"],
+            "drop_columns": [
+                "t1_opp_fg_pct", "t2_opp_fg_pct",
+                "t1_avg_or", "t2_avg_or",
+            ],
+        }
+
     def load_data(self):
         data_dir = self.data_dir
 
@@ -198,19 +213,19 @@ class MarchManiaCompetition(CompetitionBase):
 
         return X_train, y_train, X_test, pd.Series(test_ids)
 
-    def prepare_features(self, X):
+    def prepare_features(self, X, config=None):
+        X = super().prepare_features(X, config)
         return X.drop(columns=["_season"], errors="ignore")
 
     def get_cv_groups(self, X):
         return X["_season"] if "_season" in X.columns else None
 
     def predict(self, model, X):
-        X_clean = self.prepare_features(X)
         if hasattr(model, "predict_proba"):
-            return model.predict_proba(X_clean)[:, 1]
+            return model.predict_proba(X)[:, 1]
         elif hasattr(model, "decision_function"):
             from scipy.special import expit
-            return expit(model.decision_function(X_clean))
+            return expit(model.decision_function(X))
         raise ValueError(f"{type(model).__name__} has no predict_proba or decision_function")
 
     def score(self, y_true, y_pred):

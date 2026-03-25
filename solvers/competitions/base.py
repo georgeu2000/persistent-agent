@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 
+import numpy as np
 import pandas as pd
 from sklearn.model_selection import KFold
 
@@ -53,8 +54,68 @@ class CompetitionBase(ABC):
         classifiers for regressors, change default params, etc."""
         return entry
 
-    def prepare_features(self, X):
-        """Strip metadata columns before training/prediction. Override if needed."""
+    def feature_space(self):
+        """Return structured feature engineering options for the proposer.
+
+        Override to define what feature transforms are available. Keys:
+          log_transformable: list of column names safe to log1p
+          interactions: list of [col1, col2] pairs to multiply
+          aggregations: dict of {name: expression} for computed features
+          droppable: list of low-signal columns that can be dropped
+          polynomial: list of columns safe to square
+        """
+        return {}
+
+    def apply_feature_config(self, X, feature_config):
+        """Apply feature engineering from config. Subclasses override for
+        competition-specific aggregations."""
+        if not feature_config:
+            return X
+        X = X.copy()
+        new_cols = []
+
+        # Aggregations (competition-specific, subclass populates via override)
+        # Base handles only generic transforms
+
+        # Log transforms
+        for col in feature_config.get("log_transform", []):
+            if col in X.columns and pd.api.types.is_numeric_dtype(X[col]):
+                name = f"{col}_log"
+                X[name] = np.log1p(X[col].clip(lower=0))
+                new_cols.append(name)
+
+        # Interactions
+        for pair in feature_config.get("interactions", []):
+            if (len(pair) == 2 and pair[0] in X.columns and pair[1] in X.columns
+                    and pd.api.types.is_numeric_dtype(X[pair[0]])
+                    and pd.api.types.is_numeric_dtype(X[pair[1]])):
+                name = f"{pair[0]}_x_{pair[1]}"
+                X[name] = X[pair[0]] * X[pair[1]]
+                new_cols.append(name)
+
+        # Polynomial (squared)
+        for col in feature_config.get("polynomial", []):
+            if col in X.columns and pd.api.types.is_numeric_dtype(X[col]):
+                name = f"{col}_sq"
+                X[name] = X[col] ** 2
+                new_cols.append(name)
+
+        # Drop columns
+        drop = [c for c in feature_config.get("drop_columns", []) if c in X.columns]
+        if drop:
+            X = X.drop(columns=drop)
+
+        # Clean only engineered columns (preserve original NaN semantics)
+        for col in new_cols:
+            if col in X.columns:
+                X[col] = X[col].replace([np.inf, -np.inf], np.nan).fillna(0.0)
+
+        return X
+
+    def prepare_features(self, X, config=None):
+        """Apply feature engineering then strip metadata. Override if needed."""
+        if config and "features" in config:
+            X = self.apply_feature_config(X, config["features"])
         return X
 
     def get_cv_groups(self, X):

@@ -14,6 +14,40 @@ class CustomerChurnCompetition(CompetitionBase):
     metric_name = "roc_auc"
     higher_is_better = True
 
+    def feature_space(self):
+        return {
+            "log_transform": ["tenure", "MonthlyCharges", "TotalCharges"],
+            "interactions": [
+                ["tenure", "MonthlyCharges"],
+                ["tenure", "TotalCharges"],
+                ["MonthlyCharges", "TotalCharges"],
+            ],
+            "aggregations": {
+                "AvgMonthlyCharge": "TotalCharges / (tenure + 1)",
+                "ChargeIncrease": "MonthlyCharges - TotalCharges / (tenure + 1)",
+            },
+            "polynomial": ["tenure", "MonthlyCharges"],
+            "drop_columns": ["gender", "PhoneService"],
+        }
+
+    def apply_feature_config(self, X, feature_config):
+        if not feature_config:
+            return X
+        X = X.copy()
+
+        def _col(d, name):
+            return d[name] if name in d.columns else 0.0
+
+        agg_formulas = {
+            "AvgMonthlyCharge": lambda d: _col(d, "TotalCharges") / (_col(d, "tenure") + 1),
+            "ChargeIncrease": lambda d: _col(d, "MonthlyCharges") - _col(d, "TotalCharges") / (_col(d, "tenure") + 1),
+        }
+        for name in feature_config.get("aggregations", []):
+            if name in agg_formulas:
+                X[name] = agg_formulas[name](X)
+
+        return super().apply_feature_config(X, feature_config)
+
     def load_data(self):
         train_df = pd.read_csv(os.path.join(self.data_dir, "train.csv"))
         test_df = pd.read_csv(os.path.join(self.data_dir, "test.csv"))

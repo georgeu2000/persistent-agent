@@ -107,4 +107,4 @@ MODEL_REGISTRY = {
     },
 }
 
-SKIP_KEYS = {'model', 'n_folds', 'reasoning', 'models', 'weights'}
+SKIP_KEYS = {'model', 'n_folds', 'reasoning', 'models', 'weights', 'features'}
