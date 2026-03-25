@@ -1,4 +1,12 @@
-<h4><%= @experiments.count %> Experiments</h4>
+<div class="experiments-header">
+  <h4><%= @experiments.count %> Experiments</h4>
+  <div class="competition-filter">
+    <%= link_to 'All', experiments_path, class: "filter-link #{@current_competition.nil? ? 'active' : ''}" %>
+    <% @competitions.each do |comp| %>
+      <%= link_to comp.name, experiments_path(competition_id: comp.id), class: "filter-link #{@current_competition == comp ? 'active' : ''}" %>
+    <% end %>
+  </div>
+</div>
 
 <table>
   <thead>
@@ -43,7 +51,7 @@
             <%= experiment.status %>
           <% end %>
           <% unless experiment.status == 'completed' %>
-            <%= button_to '✕', experiment_path(experiment), method: :delete, class: 'btn-delete', form: { onsubmit: "return confirm('Delete this experiment?')" } %>
+            <%= button_to '✕', experiment_path(experiment, competition_id: @current_competition&.id), method: :delete, class: 'btn-delete', form: { onsubmit: "return confirm('Delete this experiment?')" } %>
           <% end %>
         </td>
       </tr>

@@ -185,3 +185,38 @@ tr:hover { background: #f8f9fa; }
   border-left-color: #adb5bd;
 }
 .model-default .model-badge { background: #868e96; }
+
+.experiments-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.experiments-header h4 {
+  margin: 0;
+}
+
+.competition-filter {
+  display: flex;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.filter-link {
+  padding: 0.4rem 0.75rem;
+  border-radius: 6px;
+  text-decoration: none;
+  color: #495057;
+  transition: background 0.15s, color 0.15s;
+}
+
+.filter-link:hover {
+  background: #e7f5ff;
+  color: #339af0;
+}
+
+.filter-link.active {
+  background: #339af0;
+  color: white;
+}

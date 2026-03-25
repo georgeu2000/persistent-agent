@@ -1,10 +1,16 @@
 class ExperimentsController < ApplicationController
   def index
-    @experiments = Experiment.order(created_at: :desc)
+    @competitions = KaggleCompetition.order(name: :asc)
+    @current_competition = KaggleCompetition.find_by(id: params[:competition_id])
+    @experiments = if @current_competition
+      @current_competition.experiments.order(created_at: :desc)
+    else
+      Experiment.order(created_at: :desc)
+    end
   end
 
   def destroy
     Experiment.find(params[:id]).destroy
-    redirect_to experiments_path
+    redirect_to experiments_path(competition_id: params[:competition_id])
   end
 end

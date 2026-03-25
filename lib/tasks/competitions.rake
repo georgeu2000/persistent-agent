@@ -1,5 +1,6 @@
 COMPETITIONS = [
-  { slug: "titanic", metric: "accuracy" },
+  { slug: "house-prices-advanced-regression-techniques", name: "House Prices", metric: "rmse" },
+  { slug: "march-machine-learning-mania-2026", name: "March Machine Learning Mania 2026", metric: "log_loss" },
   { slug: "playground-series-s6e3", name: "Predict Customer Churn", metric: "roc_auc" }
 ].freeze
 

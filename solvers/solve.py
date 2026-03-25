@@ -9,7 +9,7 @@ from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
 from solvers.models import MODEL_REGISTRY, SKIP_KEYS
 from solvers.competitions.base import get_competition
-import solvers.competitions.customer_churn  # noqa: F401 — register plugin
+import solvers.competitions  # noqa: F401 — auto-discover plugins
 
 MAX_N_FOLDS = 3
 MAX_ITERATIONS = 500
