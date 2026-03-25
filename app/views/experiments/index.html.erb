@@ -1,11 +1,11 @@
 <div class="experiments-header">
   <h4><%= @experiments.count %> Experiments</h4>
-  <div class="competition-filter">
-    <%= link_to 'All', experiments_path, class: "filter-link #{@current_competition.nil? ? 'active' : ''}" %>
+  <select class="competition-select" onchange="window.location.href = this.value">
+    <option value="<%= experiments_path %>" <%= 'selected' if @current_competition.nil? %>>All Competitions</option>
     <% @competitions.each do |comp| %>
-      <%= link_to comp.name, experiments_path(competition_id: comp.id), class: "filter-link #{@current_competition == comp ? 'active' : ''}" %>
+      <option value="<%= experiments_path(competition_id: comp.id) %>" <%= 'selected' if @current_competition == comp %>><%= comp.name %></option>
     <% end %>
-  </div>
+  </select>
 </div>
 
 <table>

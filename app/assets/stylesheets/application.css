@@ -197,26 +197,22 @@ tr:hover { background: #f8f9fa; }
   margin: 0;
 }
 
-.competition-filter {
-  display: flex;
-  gap: 0.25rem;
-  font-size: 0.875rem;
-}
-
-.filter-link {
+.competition-select {
   padding: 0.4rem 0.75rem;
   border-radius: 6px;
-  text-decoration: none;
+  border: 1px solid #dee2e6;
+  background: white;
+  font-size: 0.875rem;
   color: #495057;
-  transition: background 0.15s, color 0.15s;
+  cursor: pointer;
 }
 
-.filter-link:hover {
-  background: #e7f5ff;
-  color: #339af0;
+.competition-select:hover {
+  border-color: #339af0;
 }
 
-.filter-link.active {
-  background: #339af0;
-  color: white;
+.competition-select:focus {
+  outline: none;
+  border-color: #339af0;
+  box-shadow: 0 0 0 2px rgba(51, 154, 240, 0.2);
 }

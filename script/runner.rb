@@ -24,7 +24,7 @@ begin
   slug = experiment.kaggle_competition.slug
 
   # validate config limits before training
-  stdout, status = Open3.capture2(PYTHON, 'solvers/solve.py', 'validate', config.to_json)
+  stdout, status = Open3.capture2(PYTHON, '-m', 'solvers.solve', 'validate', config.to_json)
   raise "validate failed with exit code #{status.exitstatus}" unless status.success?
   validation = JSON.parse(stdout)
   unless validation['valid']
@@ -35,7 +35,7 @@ begin
 
   # run solver
   start_time = Time.now
-  stdout, status = Open3.capture2(PYTHON, 'solvers/solve.py', 'train', slug, config.to_json)
+  stdout, status = Open3.capture2(PYTHON, '-m', 'solvers.solve', 'train', slug, config.to_json)
   raise "train failed with exit code #{status.exitstatus}" unless status.success?
   result = JSON.parse(stdout)
   result['duration_seconds'] = (Time.now - start_time).round

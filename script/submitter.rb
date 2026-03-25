@@ -25,7 +25,7 @@ puts "CV score:   #{best.results['cv_score'].round(4)}"
 puts "Model:      #{format_model(best.config)}"
 
 # generate submission CSV
-stdout, status = Open3.capture2(PYTHON, 'solvers/solve.py', 'submit', competition.slug, best.config.to_json, best.id.to_s)
+stdout, status = Open3.capture2(PYTHON, '-m', 'solvers.solve', 'submit', competition.slug, best.config.to_json, best.id.to_s)
 raise "submit failed with exit code #{status.exitstatus}" unless status.success?
 result = JSON.parse(stdout)
 submission_file = result['submission_file']
