@@ -308,7 +308,13 @@ def submit(slug, config, experiment_id):
 if __name__ == '__main__':
     mode = sys.argv[1]
 
-    if mode == 'feature_space':
+    if mode == 'limits':
+        result = {
+            'max_n_folds': MAX_N_FOLDS,
+            'max_iterations': MAX_ITERATIONS,
+            'max_ensemble_models': MAX_ENSEMBLE_MODELS,
+        }
+    elif mode == 'feature_space':
         slug = sys.argv[2]
         comp = get_competition(slug)
         result = comp.feature_space()

@@ -12,6 +12,12 @@ all_experiments = competition.experiments.where(status: 'completed').order(creat
 # fetch fresh kaggle data
 PYTHON = File.expand_path('../venv/bin/python3', __dir__)
 
+# fetch hard limits from solver
+limits_json, limits_status = Open3.capture2(PYTHON, '-m', 'solvers.solve', 'limits')
+limits = limits_status.success? ? JSON.parse(limits_json.strip) : {}
+max_n_folds = limits.fetch('max_n_folds', 5).to_s
+max_iterations = limits.fetch('max_iterations', 1000).to_s
+
 # fetch feature space from competition plugin
 feature_space_json, fs_status = Open3.capture2(PYTHON, '-m', 'solvers.solve', 'feature_space', slug)
 feature_space = begin
@@ -129,6 +135,8 @@ prompt = prompt_template
   .gsub('{{submitted}}', submitted_text)
   .gsub('{{feature_space}}', feature_space)
   .gsub('{{stuck_warning}}', stuck_warning)
+  .gsub('{{max_n_folds}}', max_n_folds)
+  .gsub('{{max_iterations}}', max_iterations)
 
 leftover = prompt.scan(/\{\{[a-z_]+\}\}/).uniq
 abort("Unresolved placeholders in prompt: #{leftover.join(', ')}") if leftover.any?
