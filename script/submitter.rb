@@ -14,15 +14,18 @@ abort("#{slug}: higher_is_better not set — run rake competitions:create") if c
 higher = competition.higher_is_better
 puts "Metric: #{competition.metric} (#{higher ? 'higher is better' : 'lower is better'})"
 
-# find the best completed, non-submitted experiment by cv_score
+# find the best completed, non-submitted experiment (prefer LB score, fall back to CV)
 candidates = competition.experiments
   .where(status: 'completed', submitted_at: nil)
   .to_a
-  .select { |e| score = e.results&.dig('cv_score'); score.is_a?(Numeric) && score.finite? }
-best = if higher
-  candidates.max_by { |e| e.results['cv_score'] }
-else
-  candidates.min_by { |e| e.results['cv_score'] }
+
+lb_candidates = candidates.select { |e| s = e.kaggle_public_score; s.is_a?(Numeric) && s.finite? }
+cv_candidates = candidates.select { |e| s = e.results&.dig('cv_score'); s.is_a?(Numeric) && s.finite? }
+
+best = if lb_candidates.any?
+  higher ? lb_candidates.max_by(&:kaggle_public_score) : lb_candidates.min_by(&:kaggle_public_score)
+elsif cv_candidates.any?
+  higher ? cv_candidates.max_by { |e| e.results['cv_score'] } : cv_candidates.min_by { |e| e.results['cv_score'] }
 end
 
 if best.nil?
@@ -31,7 +34,8 @@ if best.nil?
 end
 
 puts "Experiment: #{best.id}"
-puts "CV score:   #{best.results['cv_score'].round(4)}"
+puts "CV score:   #{best.results&.dig('cv_score')&.round(4) || 'n/a'}"
+puts "LB score:   #{best.kaggle_public_score&.round(4) || 'n/a'}"
 puts "Model:      #{format_model(best.config)}"
 
 # generate submission CSV
