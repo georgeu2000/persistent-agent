@@ -138,7 +138,10 @@ response = anthropic.messages.create(
 
 raw = response.content.first.text
 Rails.logger.info("[Proposer] Response:\n#{raw}")
-json_str = raw[raw.index('{')..raw.rindex('}')]
+first_brace = raw.index('{')
+last_brace = raw.rindex('}')
+abort("Proposer response contained no JSON object:\n#{raw}") unless first_brace && last_brace
+json_str = raw[first_brace..last_brace]
 parsed = JSON.parse(json_str)
 reasoning = parsed.delete('reasoning')
 summary = parsed.delete('summary')
