@@ -11,8 +11,8 @@ from solvers.models import MODEL_REGISTRY, SKIP_KEYS
 from solvers.competitions.base import get_competition
 import solvers.competitions  # noqa: F401 — auto-discover plugins
 
-MAX_N_FOLDS = 3
-MAX_ITERATIONS = 500
+MAX_N_FOLDS = 5
+MAX_ITERATIONS = 1000
 MAX_ENSEMBLE_MODELS = 3
 _ITERATION_KEYS = {'n_estimators', 'iterations', 'max_iter'}
 

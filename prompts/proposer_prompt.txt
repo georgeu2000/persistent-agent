@@ -79,8 +79,8 @@ Example with features:
 {"reasoning": "Adding TotalSF and log transforms on skewed features", "model": "lightgbm", "n_estimators": 500, "features": {"aggregations": ["TotalSF", "TotalBath"], "log_transform": ["LotArea", "GrLivArea"], "interactions": [["OverallQual", "GrLivArea"]]}}
 
 HARD LIMITS — configs that violate these will be rejected and not trained:
-- n_folds: max 3
-- n_estimators, iterations, max_iter: max 500
+- n_folds: max 5
+- n_estimators, iterations, max_iter: max 1000
 - ensemble: max 3 models
 - stacking: max 3 base models
 
@@ -88,7 +88,7 @@ Return ONLY valid JSON with these keys:
 - reasoning: a string explaining your thought process
 - summary: one line describing this experiment, e.g. "LGB(leaves=100)+XGB(depth=3)+CB(depth=8) | 8 interact 5 agg"
 - model: one of the model names above, or "ensemble" or "stacking" (required)
-- n_folds: integer (optional, default 3, max 3)
+- n_folds: integer (optional, default 3, max 5)
 - ...any model-specific parameters from the list above
 - features: object with feature engineering config (optional, see above)
 - For ensemble: "models" (array of model configs) and optionally "weights" (array of floats)
