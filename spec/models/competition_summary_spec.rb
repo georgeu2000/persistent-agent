@@ -1,0 +1,192 @@
+require "rails_helper"
+
+RSpec.describe CompetitionSummary do
+  let(:competition) do
+    KaggleCompetition.create!(
+      name: "House Prices",
+      slug: "house-prices",
+      metric: "RMSE",
+      higher_is_better: false
+    )
+  end
+
+  def create_experiment(attrs = {})
+    defaults = { kaggle_competition: competition, status: "completed" }
+    Experiment.create!(defaults.merge(attrs))
+  end
+
+  describe "with no experiments" do
+    subject { described_class.new(competition) }
+
+    it "returns zero counts" do
+      expect(subject.experiments_count).to eq(0)
+      expect(subject.best_cv).to be_nil
+      expect(subject.best_cv_experiment).to be_nil
+      expect(subject.best_lb).to be_nil
+      expect(subject.cv_lb_gap).to be_nil
+      expect(subject.no_improvement_for).to eq(0)
+      expect(subject.top_by_cv(5)).to eq([])
+      expect(subject.blocker).to be_nil
+    end
+  end
+
+  describe "lower is better" do
+    subject { described_class.new(competition) }
+
+    before do
+      # Create experiments in chronological order with small time gaps
+      @e1 = create_experiment(results: { "cv_score" => 0.20 }, summary: "baseline", created_at: 1.hour.ago)
+      @e2 = create_experiment(results: { "cv_score" => 0.15 }, summary: "tuned", created_at: 50.minutes.ago, kaggle_public_score: 0.16)
+      @e3 = create_experiment(results: { "cv_score" => 0.12 }, summary: "best model", created_at: 40.minutes.ago, kaggle_public_score: 0.13)
+      @e4 = create_experiment(results: { "cv_score" => 0.14 }, summary: "regression", created_at: 30.minutes.ago)
+      @e5 = create_experiment(status: "failed", created_at: 20.minutes.ago)
+    end
+
+    it "counts only completed experiments with cv_score" do
+      expect(subject.experiments_count).to eq(4)
+    end
+
+    it "finds best CV (lowest)" do
+      expect(subject.best_cv).to eq(0.12)
+      expect(subject.best_cv_experiment).to eq(@e3)
+      expect(subject.best_cv_number).to eq(3)
+    end
+
+    it "finds best LB (lowest)" do
+      expect(subject.best_lb).to eq(0.13)
+      expect(subject.best_lb_experiment).to eq(@e3)
+      expect(subject.best_lb_number).to eq(3)
+    end
+
+    it "computes cv_lb_gap" do
+      expect(subject.cv_lb_gap).to be_within(0.0001).of(0.01)
+    end
+
+    it "computes no_improvement_for" do
+      # Improvements at e1, e2, e3. e4 is after last improvement => 1
+      expect(subject.no_improvement_for).to eq(1)
+    end
+
+    it "returns top_by_cv sorted ascending (best first for lower_is_better)" do
+      top = subject.top_by_cv(3)
+      expect(top.size).to eq(3)
+      expect(top[0][:cv]).to eq(0.12)
+      expect(top[0][:number]).to eq(3)
+      expect(top[0][:summary]).to eq("best model")
+      expect(top[1][:cv]).to eq(0.14)
+      expect(top[2][:cv]).to eq(0.15)
+      expect(top[2][:lb]).to eq(0.16)
+    end
+
+    it "returns nil blocker when last experiment is non-completed" do
+      # Last experiment is @e5 (failed), so blocker is nil
+      expect(subject.blocker).to be_nil
+    end
+
+    it "returns blocker when last completed experiment is much worse" do
+      create_experiment(results: { "cv_score" => 0.50 }, summary: "terrible", created_at: 10.minutes.ago)
+      # 0.50 > 0.12 * 1.05 = 0.126 => blocker
+      summary = described_class.new(competition)
+      expect(summary.blocker).to eq("terrible")
+    end
+
+    it "includes all fields in as_json" do
+      json = subject.as_json
+      expect(json[:competition_name]).to eq("House Prices")
+      expect(json[:metric]).to eq("RMSE")
+      expect(json[:higher_is_better]).to eq(false)
+      expect(json[:experiments_count]).to eq(4)
+      expect(json[:best_cv]).to eq(0.12)
+      expect(json[:best_cv_number]).to eq(3)
+      expect(json[:top_by_cv]).to be_an(Array)
+      expect(json[:blocker]).to be_nil
+    end
+  end
+
+  describe "higher is better" do
+    let(:competition) do
+      KaggleCompetition.create!(
+        name: "Titanic",
+        slug: "titanic",
+        metric: "AUC",
+        higher_is_better: true
+      )
+    end
+
+    subject { described_class.new(competition) }
+
+    before do
+      @e1 = create_experiment(results: { "cv_score" => 0.80 }, summary: "baseline", created_at: 1.hour.ago)
+      @e2 = create_experiment(results: { "cv_score" => 0.85 }, summary: "better", created_at: 50.minutes.ago, kaggle_public_score: 0.83)
+      @e3 = create_experiment(results: { "cv_score" => 0.90 }, summary: "best", created_at: 40.minutes.ago, kaggle_public_score: 0.88)
+      @e4 = create_experiment(results: { "cv_score" => 0.87 }, summary: "worse", created_at: 30.minutes.ago)
+    end
+
+    it "finds best CV (highest)" do
+      expect(subject.best_cv).to eq(0.90)
+      expect(subject.best_cv_number).to eq(3)
+    end
+
+    it "finds best LB (highest)" do
+      expect(subject.best_lb).to eq(0.88)
+    end
+
+    it "computes no_improvement_for" do
+      expect(subject.no_improvement_for).to eq(1)
+    end
+
+    it "top_by_cv returns descending" do
+      top = subject.top_by_cv(2)
+      expect(top[0][:cv]).to eq(0.90)
+      expect(top[1][:cv]).to eq(0.87)
+    end
+
+    it "detects blocker when score < best * 0.95" do
+      # e4 = 0.87, best = 0.90, threshold = 0.855. 0.87 > 0.855 => no blocker
+      expect(subject.blocker).to be_nil
+    end
+
+    it "detects blocker for significantly worse score" do
+      create_experiment(results: { "cv_score" => 0.70 }, summary: "terrible", created_at: 10.minutes.ago)
+      # 0.70 < 0.90 * 0.95 = 0.855 => blocker
+      summary = described_class.new(competition)
+      expect(summary.blocker).to eq("terrible")
+    end
+  end
+
+  describe "experiment numbering" do
+    subject { described_class.new(competition) }
+
+    it "numbers all experiments (including non-completed) chronologically" do
+      create_experiment(status: "failed", created_at: 3.hours.ago)
+      create_experiment(results: { "cv_score" => 0.15 }, summary: "good", created_at: 2.hours.ago)
+      create_experiment(status: "pending", created_at: 1.hour.ago)
+      create_experiment(results: { "cv_score" => 0.10 }, summary: "best", created_at: 30.minutes.ago)
+
+      expect(subject.best_cv_number).to eq(4) # 4th experiment overall
+      top = subject.top_by_cv(2)
+      expect(top[0][:number]).to eq(4)
+      expect(top[1][:number]).to eq(2)
+    end
+  end
+
+  describe "blocker with last experiment being non-completed" do
+    subject { described_class.new(competition) }
+
+    it "returns nil when last experiment is not completed" do
+      create_experiment(results: { "cv_score" => 0.10 }, summary: "good", created_at: 2.hours.ago)
+      create_experiment(status: "pending", created_at: 1.hour.ago)
+
+      expect(subject.blocker).to be_nil
+    end
+  end
+
+  describe "cv_lb_gap" do
+    subject { described_class.new(competition) }
+
+    it "returns nil when no LB score exists" do
+      create_experiment(results: { "cv_score" => 0.10 }, created_at: 1.hour.ago)
+      expect(subject.cv_lb_gap).to be_nil
+    end
+  end
+end

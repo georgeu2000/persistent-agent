@@ -1,0 +1,11 @@
+<h4>Competition Summaries</h4>
+
+<% @summaries.each do |competition, summary| %>
+  <%= render partial: 'competition_summaries/summary_panel', locals: { summary: summary } %>
+<% end %>
+
+<% if @summaries.empty? %>
+  <div class="summary-panel">
+    <p>No competitions found.</p>
+  </div>
+<% end %>

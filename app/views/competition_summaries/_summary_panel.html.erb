@@ -1,0 +1,48 @@
+<div class="summary-panel">
+  <div class="summary-header">
+    <strong><%= summary.competition.name %></strong>
+    <span class="summary-meta">Metric: <%= summary.competition.metric %> (<%= summary.competition.higher_is_better ? 'higher is better' : 'lower is better' %>)</span>
+  </div>
+
+  <div class="summary-stats">
+    <span>Experiments: <strong><%= summary.experiments_count %></strong></span>
+    <% if summary.best_cv %>
+      <span>Best CV: <strong><%= number_with_precision(summary.best_cv, precision: 5) %></strong> (#<%= summary.best_cv_number %>)</span>
+    <% end %>
+    <% if summary.best_lb %>
+      <span>Best LB: <strong><%= number_with_precision(summary.best_lb, precision: 5) %></strong> (#<%= summary.best_lb_number %>)</span>
+    <% end %>
+    <% if summary.cv_lb_gap %>
+      <span>CV&#x2192;LB gap: <strong><%= number_with_precision(summary.cv_lb_gap, precision: 5) %></strong></span>
+    <% end %>
+  </div>
+
+  <% if summary.no_improvement_for > 0 %>
+    <div class="summary-no-improvement">
+      No improvement for: <strong><%= summary.no_improvement_for %></strong> experiment<%= summary.no_improvement_for == 1 ? '' : 's' %>
+    </div>
+  <% end %>
+
+  <% top5 = summary.top_by_cv(5) %>
+  <% if top5.any? %>
+    <div class="summary-top">
+      <div class="summary-top-label">Top 5 by CV:</div>
+      <table class="summary-top-table">
+        <% top5.each do |entry| %>
+          <tr>
+            <td class="summary-num">#<%= entry[:number] %></td>
+            <td class="summary-score">CV <%= number_with_precision(entry[:cv], precision: 5) %></td>
+            <td class="summary-score">LB <%= entry[:lb] ? number_with_precision(entry[:lb], precision: 5) : '---' %></td>
+            <td class="summary-text"><%= entry[:summary] %></td>
+          </tr>
+        <% end %>
+      </table>
+    </div>
+  <% end %>
+
+  <% if summary.blocker %>
+    <div class="summary-blocker">
+      Current blocker: <%= summary.blocker %>
+    </div>
+  <% end %>
+</div>

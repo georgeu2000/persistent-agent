@@ -3,6 +3,7 @@ class ExperimentsController < ApplicationController
     @competitions = KaggleCompetition.order(name: :asc)
     @current_competition = KaggleCompetition.find_by(id: params[:competition_id])
     @experiments = if @current_competition
+      @summary = CompetitionSummary.new(@current_competition)
       @current_competition.experiments.order(created_at: :desc)
     else
       Experiment.order(created_at: :desc)

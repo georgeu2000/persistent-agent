@@ -10,6 +10,9 @@ Rails.application.routes.draw do
   # get "service-worker" => "rails/pwa#service_worker", as: :pwa_service_worker
 
   resources :experiments, only: [ :index, :destroy ]
-  resources :kaggle_competitions, only: [ :index, :edit, :update, :destroy ]
+  resources :competition_summaries, only: [ :index ]
+  resources :kaggle_competitions, only: [ :index, :edit, :update, :destroy ] do
+    resource :summary, only: [ :show ], controller: "competition_summaries"
+  end
   root "experiments#index"
 end

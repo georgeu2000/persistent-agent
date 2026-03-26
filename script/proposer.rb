@@ -141,18 +141,15 @@ prompt = prompt_template
 leftover = prompt.scan(/\{\{[a-z_]+\}\}/).uniq
 abort("Unresolved placeholders in prompt: #{leftover.join(', ')}") if leftover.any?
 
-# call anthropic
+# call claude cli
 puts "--- PROMPT ---"
 puts prompt
 puts "--- END PROMPT ---"
-anthropic = Anthropic::Client.new(api_key: ENV['ANTHROPIC_REAPER_AI_API_KEY'])
-response = anthropic.messages.create(
-  model: 'claude-opus-4-6',
-  max_tokens: 4096,
-  messages: [ { role: 'user', content: prompt } ]
+raw, status = Open3.capture2(
+  'claude', '-p', '--output-format', 'text', '--model', 'claude-opus-4-6', '--max-turns', '1',
+  stdin_data: prompt
 )
-
-raw = response.content.first.text
+abort("Claude CLI failed (exit #{status.exitstatus}):\n#{raw}") unless status.success?
 Rails.logger.info("[Proposer] Response:\n#{raw}")
 first_brace = raw.index('{')
 last_brace = raw.rindex('}')

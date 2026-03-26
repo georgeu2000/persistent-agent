@@ -1,3 +1,7 @@
+<% if @summary %>
+  <%= render partial: 'competition_summaries/summary_panel', locals: { summary: @summary } %>
+<% end %>
+
 <div class="experiments-header">
   <h4><%= @experiments.count %> Experiments</h4>
   <select class="competition-select" onchange="window.location.href = this.value">
