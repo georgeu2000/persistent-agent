@@ -9,7 +9,7 @@ module KaggleScores
       next unless row["description"]&.include?(experiment_id.to_s)
       next unless row["status"] == "SubmissionStatus.COMPLETE"
       score = row["publicScore"]&.strip
-      return score.to_f if score&.match?(/^\d+\.\d+$/)
+      return Float(score) rescue nil if score && !score.empty?
     end
     nil
   end

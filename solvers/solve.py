@@ -23,8 +23,11 @@ def validate_limits(config):
     Returns a list of error strings (empty if valid).
     """
     errors = []
-    if 'n_folds' in config and config['n_folds'] > MAX_N_FOLDS:
-        errors.append(f"n_folds={config['n_folds']} exceeds max {MAX_N_FOLDS}")
+    if 'n_folds' in config:
+        if config['n_folds'] < 2:
+            errors.append(f"n_folds={config['n_folds']} must be at least 2")
+        if config['n_folds'] > MAX_N_FOLDS:
+            errors.append(f"n_folds={config['n_folds']} exceeds max {MAX_N_FOLDS}")
     for key in _ITERATION_KEYS:
         if key in config and config[key] > MAX_ITERATIONS:
             errors.append(f"{key}={config[key]} exceeds max {MAX_ITERATIONS}")
