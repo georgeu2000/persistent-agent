@@ -6,8 +6,8 @@ slug = ARGV[0] || abort("Usage: ruby script/proposer.rb <competition-slug>")
 competition = KaggleCompetition.find_by(slug: slug) || abort("Competition not found: #{slug}")
 puts "Using slug: #{competition.slug}"
 
-# get previous results for this competition
-history = competition.experiments.order(created_at: :desc).limit(5).to_a
+# get all experiments for this competition
+all_experiments = competition.experiments.where(status: 'completed').order(created_at: :desc).to_a
 
 # fetch fresh kaggle data
 PYTHON = File.expand_path('../venv/bin/python3', __dir__)
@@ -20,13 +20,11 @@ rescue JSON::ParserError
   "{}"
 end || "{}"
 
-# parse metric direction from competition plugin
+# parse metric direction from competition plugin (must succeed — wrong direction = wrong "best" experiment)
 meta_json, meta_status = Open3.capture2(PYTHON, '-m', 'solvers.solve', 'competition_meta', slug)
-meta = if meta_status.success?
-  JSON.parse(meta_json.strip) rescue { 'higher_is_better' => true }
-else
-  { 'higher_is_better' => true }
-end
+abort("competition_meta failed for #{slug}") unless meta_status.success?
+meta = JSON.parse(meta_json.strip)
+abort("competition_meta missing higher_is_better for #{slug}") unless meta.key?('higher_is_better')
 metric_direction = meta['higher_is_better'] ? 'higher is better' : 'lower is better'
 
 kaggle_bin = 'venv/bin/kaggle'
@@ -48,7 +46,7 @@ end
 
 # our best score (prefer LB score, fall back to CV)
 completed = competition.experiments.where(status: 'completed').to_a
-higher = meta_status.success? && meta['higher_is_better']
+higher = meta['higher_is_better']
 lb_scores = completed.filter_map(&:kaggle_public_score)
 cv_scores = completed.filter_map { |e| e.results&.dig('cv_score') }
 our_best_score = if lb_scores.any?
@@ -71,14 +69,37 @@ else
   "None yet"
 end
 
-# build prompt
-history_text = history.map { |e|
-  "config: #{e.config.to_json}, results: #{e.results&.to_json}, reasoning: #{e.reasoning}"
-}.join("\n")
+# build history summary (compact one-liners for all completed experiments)
+history_summary = if all_experiments.any?
+  all_experiments.map { |e|
+    cv = e.results&.dig('cv_score')&.round(5)
+    lb = e.kaggle_public_score&.round(5)
+    score_str = [ cv ? "CV=#{cv}" : nil, lb ? "LB=#{lb}" : nil ].compact.join(', ')
+    "- #{format_model(e.config)} | #{score_str} | #{e.reasoning&.truncate(80)}"
+  }.join("\n")
+else
+  "None yet"
+end
 
+# full config of the best experiment (by CV score, respecting metric direction)
+best_experiment = if all_experiments.any?
+  if higher
+    all_experiments.max_by { |e| e.results&.dig('cv_score') || -Float::INFINITY }
+  else
+    all_experiments.min_by { |e| e.results&.dig('cv_score') || Float::INFINITY }
+  end
+end
+best_config_text = if best_experiment
+  JSON.pretty_generate(best_experiment.config)
+else
+  "None yet"
+end
+
+# build prompt
 prompt_template = File.read(File.expand_path('../../prompts/proposer_prompt.txt', __FILE__))
 prompt = prompt_template
-  .gsub('{{history}}', history_text.empty? ? "None yet" : history_text)
+  .gsub('{{history_summary}}', history_summary)
+  .gsub('{{best_config}}', best_config_text)
   .gsub('{{competition_name}}', competition.name)
   .gsub('{{metric}}', competition.metric)
   .gsub('{{metric_direction}}', metric_direction)
@@ -105,6 +126,7 @@ Rails.logger.info("[Proposer] Response:\n#{raw}")
 json_str = raw[raw.index('{')..raw.rindex('}')]
 parsed = JSON.parse(json_str)
 reasoning = parsed.delete('reasoning')
+summary = parsed.delete('summary')
 config = parsed
 puts "Proposed #{format_model(config)}"
 
@@ -112,5 +134,6 @@ puts "Proposed #{format_model(config)}"
 competition.experiments.create!(
   config: config,
   reasoning: reasoning,
+  summary: summary,
   status: 'pending'
 )
