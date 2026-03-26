@@ -6,8 +6,8 @@ slug = ARGV[0] || abort("Usage: ruby script/proposer.rb <competition-slug>")
 competition = KaggleCompetition.find_by(slug: slug) || abort("Competition not found: #{slug}")
 puts "Using slug: #{competition.slug}"
 
-# get all experiments for this competition
-all_experiments = competition.experiments.where(status: 'completed').order(created_at: :desc).to_a
+# get all experiments for this competition (oldest first for chronological history)
+all_experiments = competition.experiments.where(status: 'completed').order(created_at: :asc).to_a
 
 # fetch fresh kaggle data
 PYTHON = File.expand_path('../venv/bin/python3', __dir__)
@@ -73,15 +73,15 @@ end
 history_summary = if all_experiments.any?
   all_experiments.map { |e|
     cv = e.results&.dig('cv_score')&.round(5)
-    lb = e.kaggle_public_score&.round(5)
-    score_str = [ cv ? "CV=#{cv}" : nil, lb ? "LB=#{lb}" : nil ].compact.join(', ')
-    "- #{format_model(e.config)} | #{score_str} | #{e.reasoning&.truncate(80)}"
+    score_str = cv ? cv.to_s : "n/a"
+    summary_str = e.summary || format_model(e.config)
+    "##{e.id} | #{score_str} | #{summary_str} | #{e.reasoning&.truncate(100)}"
   }.join("\n")
 else
   "None yet"
 end
 
-# full config of the best experiment (by CV score, respecting metric direction)
+# find the best experiment (by CV score, respecting metric direction)
 best_experiment = if all_experiments.any?
   if higher
     all_experiments.max_by { |e| e.results&.dig('cv_score') || -Float::INFINITY }
@@ -89,6 +89,8 @@ best_experiment = if all_experiments.any?
     all_experiments.min_by { |e| e.results&.dig('cv_score') || Float::INFINITY }
   end
 end
+best_id = best_experiment&.id&.to_s || "none"
+best_score = best_experiment&.results&.dig('cv_score')&.round(5)&.to_s || "n/a"
 best_config_text = if best_experiment
   JSON.pretty_generate(best_experiment.config)
 else
@@ -99,6 +101,8 @@ end
 prompt_template = File.read(File.expand_path('../../prompts/proposer_prompt.txt', __FILE__))
 prompt = prompt_template
   .gsub('{{history_summary}}', history_summary)
+  .gsub('{{best_id}}', best_id)
+  .gsub('{{best_score}}', best_score)
   .gsub('{{best_config}}', best_config_text)
   .gsub('{{competition_name}}', competition.name)
   .gsub('{{metric}}', competition.metric)
