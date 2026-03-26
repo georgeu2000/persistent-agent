@@ -50,7 +50,7 @@ hist_gradient_boosting: learning_rate (float), max_iter (int), max_depth (int), 
 gradient_boosting: learning_rate (float), n_estimators (int), max_depth (int), subsample (float), min_samples_split (int)
 logistic_regression: C (float), solver ("lbfgs"/"liblinear"/"saga"), penalty ("l1"/"l2"/"elasticnet"), max_iter (int)
 ridge: alpha (float)
-sgd: loss ("modified_huber"/"log_loss"), alpha (float), max_iter (int), penalty ("l2"/"l1"/"elasticnet")
+sgd: loss ("modified_huber"/"log_loss" for classification, "squared_error"/"huber" for regression — classification-only losses are auto-stripped for regression competitions), alpha (float), max_iter (int), penalty ("l2"/"l1"/"elasticnet")
 knn: n_neighbors (int), weights ("uniform"/"distance"), metric ("minkowski"/"euclidean"/"manhattan")
 svm: C (float), kernel ("rbf"/"linear"/"poly"), gamma ("scale"/"auto"/float)
 naive_bayes: var_smoothing (float)

@@ -129,6 +129,7 @@ class HousePricesCompetition(CompetitionBase):
         for key in _CLASSIFIER_PARAM_REMOVALS:
             params.pop(key, None)
         entry['default_params'] = params
+        entry['strip_config_keys'] = _CLASSIFIER_PARAM_REMOVALS
 
         return entry
 

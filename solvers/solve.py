@@ -73,8 +73,9 @@ def build_model(config, comp=None):
     cls = _resolve_class(entry['class'])
 
     params = dict(entry['default_params'])
+    strip_keys = entry.get('strip_config_keys', set())
     for k, v in config.items():
-        if k not in SKIP_KEYS:
+        if k not in SKIP_KEYS and k not in strip_keys:
             params[k] = v
 
     # JSON lists -> tuples for params that expect tuples
