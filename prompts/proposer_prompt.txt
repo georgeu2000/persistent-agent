@@ -25,7 +25,6 @@ EXPLOIT if: the best experiment is significantly better than others and you have
 
 EXPLORE if: you have already tried many small variations around the best config and scores are not improving, OR the best score has not changed in 5+ experiments. Exploration means trying something fundamentally different — a new model type, a completely different feature set, or a different stacking architecture.
 
-Right now you have run {{experiment_count}} experiments with {{experiments_without_improvement}} without improvement.
 {{stuck_warning}}
 
 Kaggle leaderboard (top scores):
