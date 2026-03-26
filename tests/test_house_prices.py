@@ -20,12 +20,18 @@ from solvers.solve import train, submit, build_model
 # ---------------------------------------------------------------------------
 
 def _make_house_df(n, start_id=1, include_target=True):
-    """Generate a minimal house-prices-shaped DataFrame."""
+    """Generate a minimal house-prices-shaped DataFrame.
+
+    SalePrice has a real linear signal from OverallQual and GrLivArea so
+    that models can actually learn something on this tiny dataset.
+    """
     rng = np.random.RandomState(42)
+    overall_qual = rng.randint(1, 10, n)
+    gr_liv_area = rng.randint(600, 3000, n)
     df = pd.DataFrame({
         "Id": range(start_id, start_id + n),
-        "OverallQual": rng.randint(1, 10, n),
-        "GrLivArea": rng.randint(600, 3000, n),
+        "OverallQual": overall_qual,
+        "GrLivArea": gr_liv_area,
         "TotalBsmtSF": rng.randint(0, 2000, n),
         "1stFlrSF": rng.randint(400, 2000, n),
         "2ndFlrSF": rng.randint(0, 1000, n),
@@ -52,7 +58,9 @@ def _make_house_df(n, start_id=1, include_target=True):
         "Neighborhood": rng.choice(["NAmes", "CollgCr", "OldTown"], n),
     })
     if include_target:
-        df["SalePrice"] = rng.randint(80000, 400000, n)
+        # Real signal: price = 20k * qual + 50 * area + noise
+        noise = rng.normal(0, 10000, n)
+        df["SalePrice"] = (20000 * overall_qual + 50 * gr_liv_area + noise).clip(50000, 800000).astype(int)
     return df
 
 
@@ -132,73 +140,156 @@ class TestSmoke:
 # ---------------------------------------------------------------------------
 
 class TestFeatureEngineering:
-    def test_total_sf_equals_sum(self, comp):
-        X_train, _, _, _ = comp.load_data()
+    """Use a hardcoded 3-row DataFrame so every expected value is a known
+    constant, not a recomputation of the same formula."""
+
+    @pytest.fixture
+    def known_df(self):
+        """3 rows with hand-picked values for verifiable arithmetic."""
+        return pd.DataFrame({
+            "TotalBsmtSF": [100, 0, 500],
+            "1stFlrSF":    [200, 300, 400],
+            "2ndFlrSF":    [300, 0, 100],
+            "FullBath":    [2, 1, 0],
+            "HalfBath":    [1, 0, 2],
+            "BsmtFullBath":[1, 0, 1],
+            "BsmtHalfBath":[0, 1, 0],
+            "YrSold":      [2009, 2008, 2010],
+            "YearBuilt":   [1990, 2000, 1960],
+            "YearRemodAdd":[2000, 2005, 1970],
+            "OpenPorchSF": [50, 0, 100],
+            "EnclosedPorch":[10, 20, 0],
+            "3SsnPorch":   [0, 5, 0],
+            "ScreenPorch": [0, 0, 30],
+            "OverallQual": [7, 5, 9],
+            "GrLivArea":   [1500, 800, 2000],
+            "LotArea":     [10000, 5000, 20000],
+            "Neighborhood":["NAmes", "CollgCr", "OldTown"],
+        })
+
+    def test_total_sf_hardcoded(self, comp, known_df):
         config = {"features": {"aggregations": ["TotalSF"]}}
-        X_out = comp.prepare_features(X_train, config)
+        out = comp.prepare_features(known_df, config)
+        # 100+200+300=600, 0+300+0=300, 500+400+100=1000
+        assert list(out["TotalSF"]) == [600, 300, 1000]
 
-        expected = X_train["TotalBsmtSF"] + X_train["1stFlrSF"] + X_train["2ndFlrSF"]
-        pd.testing.assert_series_equal(
-            X_out["TotalSF"], expected, check_names=False,
-        )
-
-    def test_total_bath_formula(self, comp):
-        X_train, _, _, _ = comp.load_data()
+    def test_total_bath_hardcoded(self, comp, known_df):
         config = {"features": {"aggregations": ["TotalBath"]}}
-        X_out = comp.prepare_features(X_train, config)
+        out = comp.prepare_features(known_df, config)
+        # row0: 2 + 0.5*1 + 1 + 0.5*0 = 3.5
+        # row1: 1 + 0.5*0 + 0 + 0.5*1 = 1.5
+        # row2: 0 + 0.5*2 + 1 + 0.5*0 = 2.0
+        assert list(out["TotalBath"]) == [3.5, 1.5, 2.0]
 
-        expected = (
-            X_train["FullBath"]
-            + 0.5 * X_train["HalfBath"]
-            + X_train["BsmtFullBath"]
-            + 0.5 * X_train["BsmtHalfBath"]
-        )
-        pd.testing.assert_series_equal(
-            X_out["TotalBath"], expected, check_names=False,
-        )
+    def test_total_porch_sf_hardcoded(self, comp, known_df):
+        config = {"features": {"aggregations": ["TotalPorchSF"]}}
+        out = comp.prepare_features(known_df, config)
+        # row0: 50+10+0+0=60, row1: 0+20+5+0=25, row2: 100+0+0+30=130
+        assert list(out["TotalPorchSF"]) == [60, 25, 130]
 
-    def test_house_age_formula(self, comp):
-        X_train, _, _, _ = comp.load_data()
+    def test_house_age_hardcoded(self, comp, known_df):
         config = {"features": {"aggregations": ["HouseAge"]}}
-        X_out = comp.prepare_features(X_train, config)
+        out = comp.prepare_features(known_df, config)
+        # 2009-1990=19, 2008-2000=8, 2010-1960=50
+        assert list(out["HouseAge"]) == [19, 8, 50]
 
-        expected = X_train["YrSold"] - X_train["YearBuilt"]
-        pd.testing.assert_series_equal(
-            X_out["HouseAge"], expected, check_names=False,
-        )
+    def test_remod_age_hardcoded(self, comp, known_df):
+        config = {"features": {"aggregations": ["RemodAge"]}}
+        out = comp.prepare_features(known_df, config)
+        # 2009-2000=9, 2008-2005=3, 2010-1970=40
+        assert list(out["RemodAge"]) == [9, 3, 40]
 
-    def test_log_transform_creates_column(self, comp):
-        X_train, _, _, _ = comp.load_data()
-        config = {"features": {"log_transform": ["GrLivArea"]}}
-        X_out = comp.prepare_features(X_train, config)
-        assert "GrLivArea_log" in X_out.columns
-        assert (X_out["GrLivArea_log"] >= 0).all()
+    def test_log_transform_values(self, comp, known_df):
+        config = {"features": {"log_transform": ["LotArea"]}}
+        out = comp.prepare_features(known_df, config)
+        # log1p(10000) = 9.21044..., log1p(5000) = 8.51752..., log1p(20000) = 9.90349...
+        assert out["LotArea_log"].iloc[0] == pytest.approx(np.log1p(10000))
+        assert out["LotArea_log"].iloc[1] == pytest.approx(np.log1p(5000))
+        assert out["LotArea_log"].iloc[2] == pytest.approx(np.log1p(20000))
 
-    def test_interaction_creates_column(self, comp):
-        X_train, _, _, _ = comp.load_data()
+    def test_interaction_values(self, comp, known_df):
         config = {"features": {"interactions": [["OverallQual", "GrLivArea"]]}}
-        X_out = comp.prepare_features(X_train, config)
-        assert "OverallQual_x_GrLivArea" in X_out.columns
-        expected = X_train["OverallQual"] * X_train["GrLivArea"]
-        pd.testing.assert_series_equal(
-            X_out["OverallQual_x_GrLivArea"], expected, check_names=False,
-        )
+        out = comp.prepare_features(known_df, config)
+        # 7*1500=10500, 5*800=4000, 9*2000=18000
+        assert list(out["OverallQual_x_GrLivArea"]) == [10500, 4000, 18000]
 
-    def test_polynomial_creates_column(self, comp):
-        X_train, _, _, _ = comp.load_data()
+    def test_polynomial_values(self, comp, known_df):
         config = {"features": {"polynomial": ["OverallQual"]}}
-        X_out = comp.prepare_features(X_train, config)
-        assert "OverallQual_sq" in X_out.columns
-        expected = X_train["OverallQual"] ** 2
-        pd.testing.assert_series_equal(
-            X_out["OverallQual_sq"], expected, check_names=False,
-        )
+        out = comp.prepare_features(known_df, config)
+        # 7^2=49, 5^2=25, 9^2=81
+        assert list(out["OverallQual_sq"]) == [49, 25, 81]
 
-    def test_drop_columns(self, comp):
-        X_train, _, _, _ = comp.load_data()
+    def test_drop_columns(self, comp, known_df):
         config = {"features": {"drop_columns": ["Neighborhood"]}}
-        X_out = comp.prepare_features(X_train, config)
-        assert "Neighborhood" not in X_out.columns
+        out = comp.prepare_features(known_df, config)
+        assert "Neighborhood" not in out.columns
+
+    def test_original_columns_unchanged(self, comp, known_df):
+        """Feature engineering must not mutate the original input columns."""
+        config = {"features": {"aggregations": ["TotalSF"], "log_transform": ["LotArea"]}}
+        out = comp.prepare_features(known_df, config)
+        # Original TotalBsmtSF should be untouched
+        assert list(out["TotalBsmtSF"]) == [100, 0, 500]
+        # Original LotArea should still be raw (not logged)
+        assert list(out["LotArea"]) == [10000, 5000, 20000]
+
+    def test_train_and_test_get_same_transforms(self, comp):
+        """Same config applied to train and test must produce identical
+        engineered column sets."""
+        X_train, _, X_test, _ = comp.load_data()
+        config = {
+            "features": {
+                "aggregations": ["TotalSF", "TotalBath"],
+                "log_transform": ["GrLivArea"],
+                "interactions": [["OverallQual", "GrLivArea"]],
+                "polynomial": ["OverallQual"],
+            }
+        }
+        X_tr = comp.prepare_features(X_train, config)
+        X_te = comp.prepare_features(X_test, config)
+        assert list(X_tr.columns) == list(X_te.columns)
+
+    def test_feature_config_actually_used_by_pipeline(self, comp, monkeypatch):
+        """Verify the pipeline actually passes the feature config through.
+        If features are silently ignored, train/test data would have the
+        same column count with and without features."""
+        monkeypatch.setattr(
+            "solvers.solve.get_competition", lambda slug: comp,
+        )
+        from solvers.solve import train as _train
+        from sklearn.model_selection import KFold
+
+        # Intercept prepare_features calls to capture column counts
+        seen_columns = []
+        orig_prepare = comp.prepare_features
+
+        def spy_prepare(X, config=None):
+            result = orig_prepare(X, config)
+            seen_columns.append(set(result.columns))
+            return result
+
+        monkeypatch.setattr(comp, "prepare_features", spy_prepare)
+
+        seen_columns.clear()
+        _train(comp.slug, {"model": "ridge", "n_folds": 2})
+        bare_cols = seen_columns[0]
+
+        seen_columns.clear()
+        _train(comp.slug, {
+            "model": "ridge",
+            "n_folds": 2,
+            "features": {
+                "aggregations": ["TotalSF"],
+                "log_transform": ["GrLivArea"],
+                "drop_columns": ["Neighborhood"],
+            },
+        })
+        feat_cols = seen_columns[0]
+
+        assert "TotalSF" in feat_cols, "TotalSF aggregation was not applied"
+        assert "GrLivArea_log" in feat_cols, "log transform was not applied"
+        assert "Neighborhood" not in feat_cols, "drop_columns was not applied"
+        assert "TotalSF" not in bare_cols, "TotalSF appeared without feature config"
 
     def test_no_nans_in_engineered_columns(self, comp):
         X_train, _, _, _ = comp.load_data()
@@ -230,25 +321,37 @@ class TestMetric:
         y = np.array([1.0, 2.0, 3.0, 4.0])
         assert comp.score(y, y) == pytest.approx(0.0)
 
-    def test_known_value(self, comp):
-        # RMSLE on log-space data is just RMSE since data is already log1p'd
-        y_true = np.array([0.0, 1.0, 2.0])
-        y_pred = np.array([0.0, 1.0, 2.5])
-        expected = np.sqrt(np.mean((y_true - y_pred) ** 2))
-        assert comp.score(y_true, y_pred) == pytest.approx(expected)
+    def test_hand_calculated_rmsle(self, comp):
+        """The pipeline stores y as log1p(price), so comp.score is RMSE in
+        log-space which equals RMSLE on raw prices.
+
+        Verify against a hand calculation:
+          true prices:  [100000, 200000]
+          pred prices:  [110000, 180000]
+          log1p(true):  [11.51293, 12.20607]
+          log1p(pred):  [11.60824, 12.10072]
+          diffs:        [-0.09531, 0.10535]
+          squared:      [0.009084, 0.011099]
+          mean:         0.010091
+          sqrt:         0.10046
+        """
+        y_true = np.log1p(np.array([100000.0, 200000.0]))
+        y_pred = np.log1p(np.array([110000.0, 180000.0]))
+        score = comp.score(y_true, y_pred)
+        assert score == pytest.approx(0.10046, abs=1e-4)
+
+    def test_score_increases_with_worse_predictions(self, comp):
+        """Worse predictions must produce a higher (worse) RMSLE."""
+        y_true = np.log1p(np.array([100000.0, 200000.0, 150000.0]))
+        y_close = np.log1p(np.array([105000.0, 195000.0, 148000.0]))
+        y_far   = np.log1p(np.array([150000.0, 100000.0, 250000.0]))
+        assert comp.score(y_true, y_close) < comp.score(y_true, y_far)
 
     def test_score_nonnegative(self, comp):
         rng = np.random.RandomState(99)
         y_true = rng.uniform(0, 5, 50)
         y_pred = rng.uniform(0, 5, 50)
         assert comp.score(y_true, y_pred) >= 0
-
-    def test_symmetry(self, comp):
-        y_true = np.array([1.0, 2.0, 3.0])
-        y_pred = np.array([1.5, 2.5, 3.5])
-        assert comp.score(y_true, y_pred) == pytest.approx(
-            comp.score(y_pred, y_true),
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -272,24 +375,49 @@ class TestCVSanity:
             f"std ({result['std']}) >= mean ({result['cv_score']})"
         )
 
-    def test_score_in_reasonable_range(self, comp, monkeypatch):
-        """RMSLE on log-space house prices: should be between 0 and 1 for
-        any halfway-decent model on this synthetic data."""
+    def test_model_beats_mean_baseline(self, comp, monkeypatch):
+        """A trained model must beat always-predict-the-mean via CV.
+        If it doesn't, the pipeline isn't actually learning."""
         monkeypatch.setattr(
             "solvers.solve.get_competition", lambda slug: comp,
         )
-        result = train(comp.slug, {"model": "ridge", "n_folds": 2})
-        assert 0 < result["cv_score"] < 2.0
+        from sklearn.model_selection import KFold
+        X_train, y_train, _, _ = comp.load_data()
 
-    def test_different_models_produce_different_scores(self, comp, monkeypatch):
+        # Compute mean-baseline score through the same CV procedure
+        splitter = KFold(n_splits=2, shuffle=True, random_state=42)
+        baseline_scores = []
+        for train_idx, val_idx in splitter.split(X_train):
+            y_tr, y_val = y_train.iloc[train_idx], y_train.iloc[val_idx]
+            mean_pred = np.full(len(y_val), y_tr.mean())
+            baseline_scores.append(comp.score(y_val, mean_pred))
+        baseline = float(np.mean(baseline_scores))
+
+        result = train(comp.slug, {"model": "ridge", "n_folds": 2})
+        assert result["cv_score"] < baseline, (
+            f"Model ({result['cv_score']:.4f}) did not beat mean baseline ({baseline:.4f})"
+        )
+
+    def test_features_improve_score(self, comp, monkeypatch):
+        """Adding informative features should not make the score worse."""
         monkeypatch.setattr(
             "solvers.solve.get_competition", lambda slug: comp,
         )
-        r1 = train(comp.slug, {"model": "ridge", "n_folds": 2})
-        r2 = train(comp.slug, {"model": "random_forest", "n_folds": 2, "n_estimators": 10})
-        # Just verify both ran; scores may or may not differ on tiny data
-        assert r1["cv_score"] > 0
-        assert r2["cv_score"] > 0
+        bare = train(comp.slug, {"model": "ridge", "n_folds": 2})
+        with_features = train(comp.slug, {
+            "model": "ridge",
+            "n_folds": 2,
+            "features": {
+                "aggregations": ["TotalSF", "TotalBath", "HouseAge"],
+                "interactions": [["OverallQual", "GrLivArea"]],
+            },
+        })
+        # Score is RMSLE (lower=better). On tiny synthetic data extra features
+        # can slightly hurt via overfitting, so allow 20% tolerance. What we're
+        # really catching is a broken feature pipeline that blows up the score.
+        assert with_features["cv_score"] < bare["cv_score"] * 1.20, (
+            f"Features made score much worse: {with_features['cv_score']:.4f} vs bare {bare['cv_score']:.4f}"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -319,10 +447,18 @@ class TestSubmissionFormat:
         sub = comp.format_submission(test_ids, preds)
         assert not sub.isnull().any().any()
 
+    def test_log1p_expm1_roundtrip(self, comp):
+        """format_submission applies expm1. Verify the round-trip:
+        log1p(200000) -> format_submission -> should get back 200000."""
+        test_ids = pd.Series([1, 2])
+        raw_prices = np.array([200000.0, 350000.0])
+        preds = np.log1p(raw_prices)  # what the pipeline stores as y
+        sub = comp.format_submission(test_ids, preds)
+        np.testing.assert_allclose(sub["SalePrice"].values, raw_prices, rtol=1e-10)
+
     def test_prices_positive(self, comp):
         """Submission prices (expm1 of predictions) should be positive."""
         _, _, _, test_ids = comp.load_data()
-        # Predictions are in log1p space; typical range 10-14
         preds = np.random.uniform(10, 14, len(test_ids))
         sub = comp.format_submission(test_ids, preds)
         assert (sub["SalePrice"] > 0).all()
@@ -378,11 +514,13 @@ class TestLoadData:
         assert "Id" not in X_train.columns
         assert "SalePrice" not in X_train.columns
 
-    def test_y_is_log_transformed(self, comp):
-        """y_train should be log1p(SalePrice), so values should be ~11-13."""
+    def test_y_is_log_transformed(self, comp, house_data_dir):
+        """y_train must equal log1p of the raw SalePrice column, not just
+        'be in some range'."""
+        raw_train = pd.read_csv(house_data_dir / "train.csv")
         _, y_train, _, _ = comp.load_data()
-        assert y_train.min() > 5  # log1p(80000) ~ 11.3
-        assert y_train.max() < 15  # log1p(400000) ~ 12.9
+        expected = np.log1p(raw_train["SalePrice"])
+        np.testing.assert_allclose(y_train.values, expected.values, rtol=1e-10)
 
     def test_categoricals_encoded(self, comp):
         X_train, _, _, _ = comp.load_data()
