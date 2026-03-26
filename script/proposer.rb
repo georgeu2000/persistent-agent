@@ -64,23 +64,43 @@ else
   "None yet"
 end
 
-# build history summary (compact one-liners for all completed experiments)
-history_summary = if all_experiments.any?
-  all_experiments.each_with_index.map { |e, i|
-    cv = e.results&.dig('cv_score')&.round(5)
-    lb = e.kaggle_public_score&.round(5)
-    score_str = [ cv ? "CV=#{cv}" : nil, lb ? "LB=#{lb}" : nil ].compact.join(', ')
-    score_str = "n/a" if score_str.empty?
-    summary_str = e.summary || e.config&.dig('model') || 'unknown'
-    "##{i + 1} (#{e.id}) | #{score_str} | #{summary_str} | #{e.reasoning&.truncate(100)}"
-  }.join("\n")
+# filter experiments with valid scores (needed for top-N and best-experiment logic)
+lb_experiments = all_experiments.select { |e| s = e.kaggle_public_score; s.is_a?(Numeric) && s.finite? }
+cv_experiments = all_experiments.select { |e| valid_cv_score?(e) }
+
+# helper to format an experiment as a one-liner
+experiment_index = all_experiments.each_with_index.to_h { |e, i| [ e.id.to_s, i + 1 ] }
+format_exp = ->(e, idx) {
+  cv = e.results&.dig('cv_score')&.round(5)
+  lb = e.kaggle_public_score&.round(5)
+  summary_str = e.summary || e.config&.dig('model') || 'unknown'
+  "##{idx} | CV #{cv || '---'} | LB #{lb || '---'} | #{summary_str}"
+}
+
+# top 5 by CV score
+top5_cv_text = if cv_experiments.any?
+  sorted = higher ? cv_experiments.sort_by { |e| -e.results['cv_score'] } : cv_experiments.sort_by { |e| e.results['cv_score'] }
+  sorted.first(5).map { |e| format_exp.(e, experiment_index[e.id.to_s]) }.join("\n")
+else
+  "None yet"
+end
+
+# top 5 by LB score
+top5_lb_text = if lb_experiments.any?
+  sorted = higher ? lb_experiments.sort_by { |e| -e.kaggle_public_score } : lb_experiments.sort_by(&:kaggle_public_score)
+  sorted.first(5).map { |e| format_exp.(e, experiment_index[e.id.to_s]) }.join("\n")
+else
+  "None yet"
+end
+
+# last 10 experiments (recent trajectory)
+last_experiments_text = if all_experiments.any?
+  all_experiments.last(10).map { |e| format_exp.(e, experiment_index[e.id.to_s]) }.join("\n")
 else
   "None yet"
 end
 
 # find the best experiment (prefer LB score when available, fall back to CV)
-lb_experiments = all_experiments.select { |e| s = e.kaggle_public_score; s.is_a?(Numeric) && s.finite? }
-cv_experiments = all_experiments.select { |e| valid_cv_score?(e) }
 best_experiment, best_score = if lb_experiments.any?
   exp = higher ? lb_experiments.max_by(&:kaggle_public_score) : lb_experiments.min_by(&:kaggle_public_score)
   [ exp, "#{exp.kaggle_public_score.round(5)} (LB)" ]
@@ -121,7 +141,9 @@ end
 # build prompt
 prompt_template = File.read(File.expand_path('../../prompts/proposer_prompt.txt', __FILE__))
 prompt = prompt_template
-  .gsub('{{history_summary}}', history_summary)
+  .gsub('{{top5_cv}}', top5_cv_text)
+  .gsub('{{top5_lb}}', top5_lb_text)
+  .gsub('{{last_experiments}}', last_experiments_text)
   .gsub('{{best_score}}', best_score)
   .gsub('{{best_config}}', best_config_text)
   .gsub('{{experiment_count}}', experiment_count)
