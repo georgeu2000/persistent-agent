@@ -25,7 +25,7 @@
   <body>
     <nav class="top-nav">
       <%= link_to 'Competitions', kaggle_competitions_path %>
-      <%= link_to 'Experiments', experiments_path %>
+      <%= link_to 'Experiments', current_competition_id ? experiments_path(competition_id: current_competition_id) : experiments_path %>
       <%= link_to 'Summary', competition_summaries_path %>
     </nav>
     <%= yield %>

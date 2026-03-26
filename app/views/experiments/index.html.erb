@@ -5,7 +5,7 @@
 <div class="experiments-header">
   <h4><%= @experiments.count %> Experiments</h4>
   <select class="competition-select" onchange="window.location.href = this.value">
-    <option value="<%= experiments_path %>" <%= 'selected' if @current_competition.nil? %>>All Competitions</option>
+    <option value="<%= experiments_path(competition_id: '') %>" <%= 'selected' if @current_competition.nil? %>>All Competitions</option>
     <% @competitions.each do |comp| %>
       <option value="<%= experiments_path(competition_id: comp.id) %>" <%= 'selected' if @current_competition == comp %>><%= comp.name %></option>
     <% end %>
