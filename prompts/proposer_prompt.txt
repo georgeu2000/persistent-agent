@@ -45,6 +45,8 @@ Submitted experiments (CV → Leaderboard score):
 {{submitted}}
 If CV scores are not tracking leaderboard scores, consider whether your validation strategy or feature engineering needs adjustment.
 
+{{cv_lb_warning}}
+
 Target: The top leaderboard score is {{top_lb_score}}. Our best score is {{our_best_score}}. Close the gap.
 
 Available models and their tunable parameters:

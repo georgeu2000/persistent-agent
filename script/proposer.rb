@@ -131,6 +131,39 @@ else
   "The best experiment so far scored #{best_score}. Build on it — explore nearby configs, tune hyperparameters, or add feature engineering variations."
 end
 
+cv_lb_warning = begin
+  if lb_experiments.any? && cv_experiments.any?
+    best_cv_exp = higher ? cv_experiments.max_by { |e| e.results['cv_score'] } : cv_experiments.min_by { |e| e.results['cv_score'] }
+    best_lb_exp = higher ? lb_experiments.max_by(&:kaggle_public_score) : lb_experiments.min_by(&:kaggle_public_score)
+
+    lb_of_best_cv = best_cv_exp&.kaggle_public_score
+    diverged = lb_of_best_cv &&
+               best_cv_exp.id != best_lb_exp.id &&
+               (lb_of_best_cv - best_lb_exp.kaggle_public_score).abs > 0.002
+
+    if diverged
+      best_cv_score = best_cv_exp.results['cv_score'].round(5)
+      <<~WARNING
+        ⚠️ CV AND LB ARE DIVERGING:
+        - Best CV experiment (##{experiment_index[best_cv_exp.id.to_s]}, CV #{best_cv_score}) scored #{lb_of_best_cv.round(5)} on LB
+        - Best LB experiment (##{experiment_index[best_lb_exp.id.to_s]}) scored #{best_lb_exp.kaggle_public_score.round(5)} on LB
+        - These are different experiments — CV is NOT a reliable signal right now.
+
+        MANDATORY RULES while divergence exists:
+        - DO NOT propose target_encode
+        - DO NOT propose outlier_filter
+        - EXPLOIT only around the best LB config (shown above as best experiment)
+        - DO NOT treat CV improvement as progress — only LB improvement counts
+        - Divergence resolves when best CV experiment and best LB experiment are the same or within 0.001 of each other on LB
+      WARNING
+    else
+      ""
+    end
+  else
+    ""
+  end
+end
+
 experiment_count = all_experiments.size.to_s
 best_config_text = if best_experiment
   JSON.pretty_generate(best_experiment.config)
@@ -157,6 +190,7 @@ prompt = prompt_template
   .gsub('{{submitted}}', submitted_text)
   .gsub('{{feature_space}}', feature_space)
   .gsub('{{stuck_warning}}', stuck_warning)
+  .gsub('{{cv_lb_warning}}', cv_lb_warning)
   .gsub('{{max_n_folds}}', max_n_folds)
   .gsub('{{max_iterations}}', max_iterations)
 
