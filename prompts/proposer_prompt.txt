@@ -7,7 +7,25 @@ All experiments:
 Best experiment (score={{best_score}}):
 {{best_config}}
 
-You have run {{experiment_count}} experiments.
+Before proposing your next experiment, you MUST analyze the experiment history above. Specifically:
+
+1. Compare every experiment against the best experiment. For each one that scored worse, identify exactly what was different — which hyperparameters changed, which models were swapped, which features were added or removed.
+
+2. Identify patterns: Are lower learning rates consistently worse? Does replacing a specific model hurt? Does adding more interactions help or hurt? Quantify the impact where possible (e.g. "lowering lr from 0.03 to 0.01 added +0.008 to RMSE in 2 out of 2 experiments").
+
+3. List what NOT to try again — configs or changes that have been proven to hurt performance.
+
+4. Based on this analysis, identify the most promising unexplored direction that does NOT repeat known failures.
+
+Only after completing this analysis should you propose the next experiment. Your reasoning field must include this analysis before describing your proposed config.
+
+5. Decide whether to EXPLOIT or EXPLORE:
+
+EXPLOIT if: the best experiment is significantly better than others and you have not yet tried small variations around it (e.g. slightly different learning rate, num_leaves, or feature combinations close to the best config). Exploitation means making ONE small change at a time to the best config to understand what drives the score.
+
+EXPLORE if: you have already tried many small variations around the best config and scores are not improving, OR the best score has not changed in 5+ experiments. Exploration means trying something fundamentally different — a new model type, a completely different feature set, or a different stacking architecture.
+
+Right now you have run {{experiment_count}} experiments with {{experiments_without_improvement}} without improvement.
 {{stuck_warning}}
 
 Kaggle leaderboard (top scores):
@@ -21,9 +39,6 @@ Submitted experiments (CV → Leaderboard score):
 If CV scores are not tracking leaderboard scores, consider whether your validation strategy or feature engineering needs adjustment.
 
 Target: The top leaderboard score is {{top_lb_score}}. Our best score is {{our_best_score}}. Close the gap.
-
-Based on these results, propose the next experiment config to try.
-Aim to improve cv_score. Be strategic -- try different model types, not just hyperparameter tweaks.
 
 Available models and their tunable parameters:
 

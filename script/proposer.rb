@@ -143,6 +143,7 @@ prompt = prompt_template
   .gsub('{{submitted}}', submitted_text)
   .gsub('{{feature_space}}', feature_space)
   .gsub('{{stuck_warning}}', stuck_warning)
+  .gsub('{{experiments_without_improvement}}', experiments_without_improvement.to_s)
 
 leftover = prompt.scan(/\{\{[a-z_]+\}\}/).uniq
 abort("Unresolved placeholders in prompt: #{leftover.join(', ')}") if leftover.any?
