@@ -142,6 +142,15 @@ tr:hover { background: #f8f9fa; }
   margin-right: 0.2rem;
 }
 
+.stacking-label {
+  font-weight: 600;
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #868e96;
+  margin-top: 0.3rem;
+}
+
 .features-tag {
   display: inline-block;
   background: #e8f4f8;

@@ -7,6 +7,7 @@ module ApplicationHelper
   }.freeze
 
   ENSEMBLE_META_KEYS = %w[model models weights features].freeze
+  STACKING_META_KEYS = %w[model base_models meta_model features].freeze
 
   def render_hash(hash)
     return "" if hash.nil?
@@ -17,6 +18,8 @@ module ApplicationHelper
     parts = []
     if model_type == "ensemble"
       parts << render_ensemble(hash)
+    elsif model_type == "stacking"
+      parts << render_stacking(hash)
     elsif model_type
       parts << render(partial: "experiments/model_card", locals: { item: hash.except("features", :features) })
     else
@@ -70,6 +73,28 @@ module ApplicationHelper
       content_tag(:span, "features", class: "features-label") +
         safe_join(tags.map { |t| content_tag(:span, t, class: "features-tag") })
     end
+  end
+
+  def render_stacking(config)
+    base_models = config["base_models"] || config[:base_models] || []
+    meta_model = config["meta_model"] || config[:meta_model]
+    extra = config.except(*STACKING_META_KEYS)
+
+    parts = []
+    extra.each do |k, v|
+      parts << content_tag(:div, class: "config-entry") do
+        content_tag(:strong, "#{k}: ") + h(v.to_s)
+      end
+    end
+    parts << content_tag(:div, "base models", class: "stacking-label")
+    base_models.each do |item|
+      parts << render(partial: "experiments/model_card", locals: { item: item })
+    end
+    if meta_model
+      parts << content_tag(:div, "meta model", class: "stacking-label")
+      parts << render(partial: "experiments/model_card", locals: { item: meta_model })
+    end
+    safe_join(parts)
   end
 
   def render_ensemble(config)
