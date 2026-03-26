@@ -1,22 +1,30 @@
 #!/usr/bin/env ruby
-# Usage: rails runner script/create_competition.rb <kaggle-slug> <metric>
+# Usage: rails runner script/create_competition.rb <kaggle-slug> <metric> <higher|lower>
 #
 # Examples:
-#   rails runner script/create_competition.rb titanic accuracy
-#   rails runner script/create_competition.rb predict-customer-churn roc_auc
-#   rails runner script/create_competition.rb house-prices-advanced-regression-techniques rmse
+#   rails runner script/create_competition.rb titanic accuracy higher
+#   rails runner script/create_competition.rb predict-customer-churn roc_auc higher
+#   rails runner script/create_competition.rb house-prices-advanced-regression-techniques rmse lower
 
 slug = ARGV[0]
 metric = ARGV[1]
+direction = ARGV[2]
 
-if slug.nil? || metric.nil?
-  puts "Usage: rails runner script/create_competition.rb <kaggle-slug> <metric>"
+if slug.nil? || metric.nil? || direction.nil?
+  puts "Usage: rails runner script/create_competition.rb <kaggle-slug> <metric> <higher|lower>"
   puts ""
   puts "Examples:"
-  puts "  rails runner script/create_competition.rb titanic accuracy"
-  puts "  rails runner script/create_competition.rb predict-customer-churn roc_auc"
+  puts "  rails runner script/create_competition.rb titanic accuracy higher"
+  puts "  rails runner script/create_competition.rb predict-customer-churn roc_auc higher"
+  puts "  rails runner script/create_competition.rb house-prices-advanced-regression-techniques rmse lower"
   exit 1
 end
+
+unless %w[higher lower].include?(direction)
+  abort("Direction must be 'higher' or 'lower', got '#{direction}'")
+end
+
+higher_is_better = direction == 'higher'
 
 name = slug.tr("-", " ").gsub(/\b\w/, &:upcase)
 data_path = "data/#{slug}"
@@ -47,6 +55,7 @@ end
 competition = KaggleCompetition.find_or_initialize_by(slug: slug)
 competition.name = name
 competition.metric = metric
+competition.higher_is_better = higher_is_better
 competition.save!
 
 puts ""

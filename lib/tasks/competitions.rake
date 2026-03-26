@@ -1,7 +1,7 @@
 COMPETITIONS = [
-  { slug: "house-prices-advanced-regression-techniques", name: "House Prices", metric: "rmse" },
-  { slug: "march-machine-learning-mania-2026", name: "March Machine Learning Mania 2026", metric: "brier_score" },
-  { slug: "playground-series-s6e3", name: "Predict Customer Churn", metric: "roc_auc" }
+  { slug: "house-prices-advanced-regression-techniques", name: "House Prices", metric: "rmse", higher_is_better: false },
+  { slug: "march-machine-learning-mania-2026", name: "March Machine Learning Mania 2026", metric: "brier_score", higher_is_better: false },
+  { slug: "playground-series-s6e3", name: "Predict Customer Churn", metric: "roc_auc", higher_is_better: true }
 ].freeze
 
 namespace :competitions do
@@ -13,7 +13,9 @@ namespace :competitions do
       name = comp[:name] || slug.tr("-", " ").gsub(/\b\w/, &:upcase)
       data_path = "data/#{slug}"
 
-      KaggleCompetition.find_or_initialize_by(slug: slug).update!(name: name, metric: metric)
+      KaggleCompetition.find_or_initialize_by(slug: slug).update!(
+        name: name, metric: metric, higher_is_better: comp[:higher_is_better]
+      )
 
       if File.exist?("#{data_path}/train.csv") && File.exist?("#{data_path}/test.csv")
         puts "#{slug}: already downloaded, skipping"

@@ -20,12 +20,10 @@ rescue JSON::ParserError
   "{}"
 end || "{}"
 
-# parse metric direction from competition plugin (must succeed — wrong direction = wrong "best" experiment)
-meta_json, meta_status = Open3.capture2(PYTHON, '-m', 'solvers.solve', 'competition_meta', slug)
-abort("competition_meta failed for #{slug}") unless meta_status.success?
-meta = JSON.parse(meta_json.strip)
-abort("competition_meta missing higher_is_better for #{slug}") unless meta.key?('higher_is_better')
-metric_direction = meta['higher_is_better'] ? 'higher is better' : 'lower is better'
+# metric direction from DB (single source of truth)
+abort("#{slug}: higher_is_better not set — run rake competitions:create") if competition.higher_is_better.nil?
+higher = competition.higher_is_better
+metric_direction = higher ? 'higher is better' : 'lower is better'
 
 kaggle_bin = 'venv/bin/kaggle'
 leaderboard = `#{kaggle_bin} competitions leaderboard #{competition.slug} --show 2>&1`.strip
@@ -51,7 +49,6 @@ end
 
 # our best score (prefer LB score, fall back to CV)
 completed = competition.experiments.where(status: 'completed').to_a
-higher = meta['higher_is_better']
 lb_scores = completed.filter_map(&:kaggle_public_score)
 cv_scores = completed.select { |e| valid_cv_score?(e) }.map { |e| e.results['cv_score'] }
 our_best_score = if lb_scores.any?
@@ -76,12 +73,11 @@ end
 
 # build history summary (compact one-liners for all completed experiments)
 history_summary = if all_experiments.any?
-  all_experiments.map { |e|
+  all_experiments.each_with_index.map { |e, i|
     cv = e.results&.dig('cv_score')&.round(5)
-    lb = e.kaggle_public_score&.round(5)
-    score_str = [ cv ? "CV=#{cv}" : nil, lb ? "LB=#{lb}" : nil ].compact.join(', ') || "n/a"
-    summary_str = e.summary || format_model(e.config)
-    "##{e.id} | #{score_str} | #{summary_str} | #{e.reasoning&.truncate(100)}"
+    score_str = cv ? "score=#{cv}" : "score=n/a"
+    summary_str = e.summary || e.config&.dig('model') || 'unknown'
+    "##{i + 1} | #{score_str} | #{summary_str} | #{e.reasoning&.truncate(100)}"
   }.join("\n")
 else
   "None yet"
@@ -96,8 +92,8 @@ best_experiment = if scored_experiments.any?
     scored_experiments.min_by { |e| e.results['cv_score'] }
   end
 end
-best_id = best_experiment&.id&.to_s || "none"
 best_score = best_experiment&.results&.dig('cv_score')&.round(5)&.to_s || "n/a"
+experiment_count = all_experiments.size.to_s
 best_config_text = if best_experiment
   JSON.pretty_generate(best_experiment.config)
 else
@@ -108,9 +104,9 @@ end
 prompt_template = File.read(File.expand_path('../../prompts/proposer_prompt.txt', __FILE__))
 prompt = prompt_template
   .gsub('{{history_summary}}', history_summary)
-  .gsub('{{best_id}}', best_id)
   .gsub('{{best_score}}', best_score)
   .gsub('{{best_config}}', best_config_text)
+  .gsub('{{experiment_count}}', experiment_count)
   .gsub('{{competition_name}}', competition.name)
   .gsub('{{metric}}', competition.metric)
   .gsub('{{metric_direction}}', metric_direction)

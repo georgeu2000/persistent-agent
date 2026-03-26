@@ -9,12 +9,9 @@ PYTHON = File.expand_path('../venv/bin/python3', __dir__)
 slug = ARGV[0] || abort("Usage: ruby script/submitter.rb <competition-slug>")
 competition = KaggleCompetition.find_by(slug: slug) || abort("Competition not found: #{slug}")
 
-# parse metric direction from competition plugin
-meta_json, meta_status = Open3.capture2(PYTHON, '-m', 'solvers.solve', 'competition_meta', slug)
-abort("competition_meta failed for #{slug}") unless meta_status.success?
-meta = JSON.parse(meta_json.strip)
-abort("competition_meta missing higher_is_better for #{slug}") unless meta.key?('higher_is_better')
-higher = meta['higher_is_better']
+# metric direction from DB (single source of truth)
+abort("#{slug}: higher_is_better not set — run rake competitions:create") if competition.higher_is_better.nil?
+higher = competition.higher_is_better
 
 # find the best completed, non-submitted experiment by cv_score
 candidates = competition.experiments
