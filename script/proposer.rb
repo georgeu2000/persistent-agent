@@ -98,6 +98,27 @@ elsif cv_experiments.any?
 else
   [ nil, "n/a" ]
 end
+# compute consecutive experiments without improvement
+experiments_without_improvement = 0
+if cv_experiments.any?
+  best_so_far = nil
+  cv_experiments.each do |e|
+    score = e.results['cv_score']
+    if best_so_far.nil? || (higher ? score > best_so_far : score < best_so_far)
+      best_so_far = score
+      experiments_without_improvement = 0
+    else
+      experiments_without_improvement += 1
+    end
+  end
+end
+
+stuck_warning = if experiments_without_improvement >= 5
+  "⚠️ You have run #{experiments_without_improvement} experiments without improvement. You MUST try something fundamentally different — stacking, a completely different feature set, or a model type not yet tried."
+else
+  "The best experiment so far scored #{best_score}. Build on it — explore nearby configs, tune hyperparameters, or add feature engineering variations."
+end
+
 experiment_count = all_experiments.size.to_s
 best_config_text = if best_experiment
   JSON.pretty_generate(best_experiment.config)
@@ -121,6 +142,7 @@ prompt = prompt_template
   .gsub('{{submissions}}', submissions)
   .gsub('{{submitted}}', submitted_text)
   .gsub('{{feature_space}}', feature_space)
+  .gsub('{{stuck_warning}}', stuck_warning)
 
 leftover = prompt.scan(/\{\{[a-z_]+\}\}/).uniq
 abort("Unresolved placeholders in prompt: #{leftover.join(', ')}") if leftover.any?
