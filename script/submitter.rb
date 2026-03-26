@@ -20,10 +20,11 @@ higher = meta['higher_is_better']
 candidates = competition.experiments
   .where(status: 'completed', submitted_at: nil)
   .to_a
+  .select { |e| score = e.results&.dig('cv_score'); score.is_a?(Numeric) && score.finite? }
 best = if higher
-  candidates.max_by { |e| e.results&.dig('cv_score') || -Float::INFINITY }
+  candidates.max_by { |e| e.results['cv_score'] }
 else
-  candidates.min_by { |e| e.results&.dig('cv_score') || Float::INFINITY }
+  candidates.min_by { |e| e.results['cv_score'] }
 end
 
 if best.nil?
