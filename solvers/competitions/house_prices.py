@@ -52,9 +52,9 @@ class HousePricesCompetition(CompetitionBase):
                 ["TotalBsmtSF", "1stFlrSF"],
             ],
             "aggregations": {
-                "TotalSF": "TotalBsmtSF + 1stFlrSF + 2ndFlrSF",
+                "TotalSF": "TotalBsmtSF + `1stFlrSF` + `2ndFlrSF`",
                 "TotalBath": "FullBath + 0.5 * HalfBath + BsmtFullBath + 0.5 * BsmtHalfBath",
-                "TotalPorchSF": "OpenPorchSF + EnclosedPorch + 3SsnPorch + ScreenPorch",
+                "TotalPorchSF": "OpenPorchSF + EnclosedPorch + `3SsnPorch` + ScreenPorch",
                 "HouseAge": "YrSold - YearBuilt",
                 "RemodAge": "YrSold - YearRemodAdd",
             },
@@ -63,30 +63,18 @@ class HousePricesCompetition(CompetitionBase):
                 "Alley", "PoolQC", "MiscFeature", "Fence", "FireplaceQu",
                 "Utilities", "Street", "Condition2", "RoofMatl", "Heating",
             ],
+            "target_encode": [
+                "Neighborhood", "MSZoning", "Condition1", "Exterior1st",
+                "SaleType", "SaleCondition",
+            ],
+            "outlier_filter": [
+                "GrLivArea < 4000",
+                "GrLivArea < 4000 and _target < 13.0",
+            ],
+            "row_filter": [
+                "SaleCondition == 'Normal'",
+            ],
         }
-
-    def apply_feature_config(self, X, feature_config):
-        if not feature_config:
-            return X
-        X = X.copy()
-
-        # Competition-specific aggregations
-        def _col(d, name):
-            return d[name] if name in d.columns else 0.0
-
-        agg_formulas = {
-            "TotalSF": lambda d: _col(d, "TotalBsmtSF") + _col(d, "1stFlrSF") + _col(d, "2ndFlrSF"),
-            "TotalBath": lambda d: _col(d, "FullBath") + 0.5 * _col(d, "HalfBath") + _col(d, "BsmtFullBath") + 0.5 * _col(d, "BsmtHalfBath"),
-            "TotalPorchSF": lambda d: _col(d, "OpenPorchSF") + _col(d, "EnclosedPorch") + _col(d, "3SsnPorch") + _col(d, "ScreenPorch"),
-            "HouseAge": lambda d: _col(d, "YrSold") - _col(d, "YearBuilt"),
-            "RemodAge": lambda d: _col(d, "YrSold") - _col(d, "YearRemodAdd"),
-        }
-        for name in feature_config.get("aggregations", []):
-            if name in agg_formulas:
-                X[name] = agg_formulas[name](X)
-
-        # Delegate generic transforms to base
-        return super().apply_feature_config(X, feature_config)
 
     def load_data(self):
         train_df = pd.read_csv(os.path.join(self.data_dir, "train.csv"))

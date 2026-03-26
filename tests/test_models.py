@@ -146,12 +146,12 @@ def test_validate_limits_rejects_n_folds():
 
 
 def test_validate_limits_rejects_n_estimators():
-    errors = validate_limits({"model": "xgboost", "n_estimators": 1000})
+    errors = validate_limits({"model": "xgboost", "n_estimators": 1001})
     assert any("n_estimators" in e for e in errors)
 
 
 def test_validate_limits_rejects_iterations():
-    errors = validate_limits({"model": "catboost", "iterations": 999})
+    errors = validate_limits({"model": "catboost", "iterations": 1001})
     assert any("iterations" in e for e in errors)
 
 
@@ -170,9 +170,9 @@ def test_validate_limits_rejects_ensemble_sub_models():
         "model": "ensemble",
         "n_folds": 10,
         "models": [
-            {"model": "lightgbm", "n_estimators": 1000},
-            {"model": "catboost", "iterations": 800},
-            {"model": "hist_gradient_boosting", "max_iter": 600},
+            {"model": "lightgbm", "n_estimators": 2000},
+            {"model": "catboost", "iterations": 2000},
+            {"model": "hist_gradient_boosting", "max_iter": 2000},
         ],
     }
     errors = validate_limits(config)
@@ -297,7 +297,7 @@ def test_validate_limits_stacking_base_models():
     config = {
         "model": "stacking",
         "base_models": [
-            {"model": "lightgbm", "n_estimators": 1000},
+            {"model": "lightgbm", "n_estimators": 2000},
             {"model": "xgboost", "n_estimators": 100},
         ],
         "meta_model": {"model": "ridge"},
@@ -310,7 +310,7 @@ def test_validate_limits_stacking_meta_model():
     config = {
         "model": "stacking",
         "base_models": [{"model": "lightgbm"}],
-        "meta_model": {"model": "logistic_regression", "max_iter": 2000},
+        "meta_model": {"model": "logistic_regression", "max_iter": 5000},
     }
     errors = validate_limits(config)
     assert any("meta_model" in e for e in errors)

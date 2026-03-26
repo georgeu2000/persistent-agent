@@ -213,9 +213,11 @@ class MarchManiaCompetition(CompetitionBase):
 
         return X_train, y_train, X_test, pd.Series(test_ids)
 
-    def prepare_features(self, X, config=None):
-        X = super().prepare_features(X, config)
-        return X.drop(columns=["_season"], errors="ignore")
+    def prepare_features(self, X, config=None, *, y=None, is_train=False,
+                         fitted_state=None):
+        X, state = super().prepare_features(
+            X, config, y=y, is_train=is_train, fitted_state=fitted_state)
+        return X.drop(columns=["_season"], errors="ignore"), state
 
     def get_cv_groups(self, X):
         return X["_season"] if "_season" in X.columns else None

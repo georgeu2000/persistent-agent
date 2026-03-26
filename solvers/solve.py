@@ -163,9 +163,12 @@ def _compute_base_oof(comp, base_configs, config, X_raw, y, splitter, groups):
     split_args = (X_raw, y) if groups is None else (X_raw, y, groups)
 
     for train_idx, val_idx in splitter.split(*split_args):
-        X_train = comp.prepare_features(X_raw.iloc[train_idx], config)
-        X_val = comp.prepare_features(X_raw.iloc[val_idx], config)
-        y_train = y.iloc[train_idx]
+        y_train_fold = y.iloc[train_idx]
+        X_train, state = comp.prepare_features(
+            X_raw.iloc[train_idx], config, y=y_train_fold, is_train=True)
+        y_train = y_train_fold.loc[X_train.index]
+        X_val, _ = comp.prepare_features(
+            X_raw.iloc[val_idx], config, is_train=False, fitted_state=state)
 
         for j, bc in enumerate(base_configs):
             model = build_model(bc, comp)
@@ -220,8 +223,11 @@ def stacking_submit(comp, config, X_train_raw, y_train, X_test_raw, splitter, gr
     meta_model.fit(meta_X, y_train)
 
     # Train base models on full training set, predict test
-    X_train = comp.prepare_features(X_train_raw, config)
-    X_test = comp.prepare_features(X_test_raw, config)
+    X_train, state = comp.prepare_features(
+        X_train_raw, config, y=y_train, is_train=True)
+    y_train = y_train.loc[X_train.index]
+    X_test, _ = comp.prepare_features(
+        X_test_raw, config, is_train=False, fitted_state=state)
     test_base_preds = np.zeros((len(X_test), n_base))
     for j, bc in enumerate(base_configs):
         model = build_model(bc, comp)
@@ -255,11 +261,16 @@ def train(slug, config):
         return {'cv_score': float(np.mean(scores)), 'std': float(np.std(scores))}
 
     scores = []
+    feature_config = config.get("features", {})
     split_args = (X_raw, y) if groups is None else (X_raw, y, groups)
     for train_idx, val_idx in splitter.split(*split_args):
-        X_train = comp.prepare_features(X_raw.iloc[train_idx], config)
-        X_val = comp.prepare_features(X_raw.iloc[val_idx], config)
-        y_train, y_val = y.iloc[train_idx], y.iloc[val_idx]
+        y_train_fold = y.iloc[train_idx]
+        X_train, state = comp.prepare_features(
+            X_raw.iloc[train_idx], config, y=y_train_fold, is_train=True)
+        y_train = y_train_fold.loc[X_train.index]
+        X_val, _ = comp.prepare_features(
+            X_raw.iloc[val_idx], config, is_train=False, fitted_state=state)
+        y_val = y.iloc[val_idx]
 
         if is_ensemble:
             models, weights = fit_ensemble(sub_configs, raw_weights, X_train, y_train, comp)
@@ -269,6 +280,7 @@ def train(slug, config):
             model.fit(X_train, y_train)
             preds = comp.predict(model, X_val)
 
+        preds = comp.apply_post_process(preds, feature_config)
         scores.append(comp.score(y_val, preds))
 
     return {'cv_score': float(np.mean(scores)), 'std': float(np.std(scores))}
@@ -278,14 +290,18 @@ def submit(slug, config, experiment_id):
     comp = get_competition(slug)
     X_train_raw, y_train, X_test_raw, test_ids = comp.load_data()
 
+    feature_config = config.get("features", {})
     if config.get('model') == 'stacking':
         validate_stacking_config(config)
         splitter = comp.get_cv_splitter(config)
         groups = comp.get_cv_groups(X_train_raw)
         preds = stacking_submit(comp, config, X_train_raw, y_train, X_test_raw, splitter, groups)
     else:
-        X_train = comp.prepare_features(X_train_raw, config)
-        X_test = comp.prepare_features(X_test_raw, config)
+        X_train, state = comp.prepare_features(
+            X_train_raw, config, y=y_train, is_train=True)
+        y_train = y_train.loc[X_train.index]
+        X_test, _ = comp.prepare_features(
+            X_test_raw, config, is_train=False, fitted_state=state)
         if config.get('model') == 'ensemble':
             validate_ensemble_config(config)
             sub_configs = config['models']
@@ -297,6 +313,7 @@ def submit(slug, config, experiment_id):
             model.fit(X_train, y_train)
             preds = comp.predict(model, X_test)
 
+    preds = comp.apply_post_process(preds, feature_config)
     submission = comp.format_submission(test_ids, preds)
     submissions_dir = os.path.join(comp.data_dir, 'submissions')
     os.makedirs(submissions_dir, exist_ok=True)

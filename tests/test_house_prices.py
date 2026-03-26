@@ -174,13 +174,13 @@ class TestFeatureEngineering:
 
     def test_total_sf_hardcoded(self, comp, known_df):
         config = {"features": {"aggregations": ["TotalSF"]}}
-        out = comp.prepare_features(known_df, config)
+        out, _ = comp.prepare_features(known_df, config)
         # 100+200+300=600, 0+300+0=300, 500+400+100=1000
         self._assert_col(out, "TotalSF", [600, 300, 1000], known_df.index)
 
     def test_total_bath_hardcoded(self, comp, known_df):
         config = {"features": {"aggregations": ["TotalBath"]}}
-        out = comp.prepare_features(known_df, config)
+        out, _ = comp.prepare_features(known_df, config)
         # row0: 2 + 0.5*1 + 1 + 0.5*0 = 3.5
         # row1: 1 + 0.5*0 + 0 + 0.5*1 = 1.5
         # row2: 0 + 0.5*2 + 1 + 0.5*0 = 2.0
@@ -188,25 +188,25 @@ class TestFeatureEngineering:
 
     def test_total_porch_sf_hardcoded(self, comp, known_df):
         config = {"features": {"aggregations": ["TotalPorchSF"]}}
-        out = comp.prepare_features(known_df, config)
+        out, _ = comp.prepare_features(known_df, config)
         # row0: 50+10+0+0=60, row1: 0+20+5+0=25, row2: 100+0+0+30=130
         self._assert_col(out, "TotalPorchSF", [60, 25, 130], known_df.index)
 
     def test_house_age_hardcoded(self, comp, known_df):
         config = {"features": {"aggregations": ["HouseAge"]}}
-        out = comp.prepare_features(known_df, config)
+        out, _ = comp.prepare_features(known_df, config)
         # 2009-1990=19, 2008-2000=8, 2010-1960=50
         self._assert_col(out, "HouseAge", [19, 8, 50], known_df.index)
 
     def test_remod_age_hardcoded(self, comp, known_df):
         config = {"features": {"aggregations": ["RemodAge"]}}
-        out = comp.prepare_features(known_df, config)
+        out, _ = comp.prepare_features(known_df, config)
         # 2009-2000=9, 2008-2005=3, 2010-1970=40
         self._assert_col(out, "RemodAge", [9, 3, 40], known_df.index)
 
     def test_log_transform_values(self, comp, known_df):
         config = {"features": {"log_transform": ["LotArea"]}}
-        out = comp.prepare_features(known_df, config)
+        out, _ = comp.prepare_features(known_df, config)
         expected = pd.Series(
             [np.log1p(10000), np.log1p(5000), np.log1p(20000)],
             index=known_df.index,
@@ -215,25 +215,25 @@ class TestFeatureEngineering:
 
     def test_interaction_values(self, comp, known_df):
         config = {"features": {"interactions": [["OverallQual", "GrLivArea"]]}}
-        out = comp.prepare_features(known_df, config)
+        out, _ = comp.prepare_features(known_df, config)
         # 7*1500=10500, 5*800=4000, 9*2000=18000
         self._assert_col(out, "OverallQual_x_GrLivArea", [10500, 4000, 18000], known_df.index)
 
     def test_polynomial_values(self, comp, known_df):
         config = {"features": {"polynomial": ["OverallQual"]}}
-        out = comp.prepare_features(known_df, config)
+        out, _ = comp.prepare_features(known_df, config)
         # 7^2=49, 5^2=25, 9^2=81
         self._assert_col(out, "OverallQual_sq", [49, 25, 81], known_df.index)
 
     def test_drop_columns(self, comp, known_df):
         config = {"features": {"drop_columns": ["Neighborhood"]}}
-        out = comp.prepare_features(known_df, config)
+        out, _ = comp.prepare_features(known_df, config)
         assert "Neighborhood" not in out.columns
 
     def test_original_columns_unchanged(self, comp, known_df):
         """Feature engineering must not mutate the original input columns."""
         config = {"features": {"aggregations": ["TotalSF"], "log_transform": ["LotArea"]}}
-        out = comp.prepare_features(known_df, config)
+        out, _ = comp.prepare_features(known_df, config)
         # Original TotalBsmtSF should be untouched
         self._assert_col(out, "TotalBsmtSF", [100, 0, 500], known_df.index)
         # Original LotArea should still be raw (not logged)
@@ -251,8 +251,8 @@ class TestFeatureEngineering:
                 "polynomial": ["OverallQual"],
             }
         }
-        X_tr = comp.prepare_features(X_train, config)
-        X_te = comp.prepare_features(X_test, config)
+        X_tr, state = comp.prepare_features(X_train, config, is_train=True)
+        X_te, _ = comp.prepare_features(X_test, config, is_train=False, fitted_state=state)
         assert list(X_tr.columns) == list(X_te.columns)
 
     def test_feature_config_actually_used_by_pipeline(self, comp, monkeypatch):
@@ -266,10 +266,10 @@ class TestFeatureEngineering:
         seen_calls = []
         orig_prepare = comp.prepare_features
 
-        def spy_prepare(X, config=None):
-            result = orig_prepare(X, config)
+        def spy_prepare(X, config=None, **kwargs):
+            result, state = orig_prepare(X, config, **kwargs)
             seen_calls.append(set(result.columns))
-            return result
+            return result, state
 
         monkeypatch.setattr(comp, "prepare_features", spy_prepare)
 
@@ -310,7 +310,7 @@ class TestFeatureEngineering:
                 "polynomial": ["OverallQual"],
             }
         }
-        X_out = comp.prepare_features(X_train, config)
+        X_out, _ = comp.prepare_features(X_train, config)
         engineered = [
             "TotalSF", "TotalBath", "HouseAge",
             "GrLivArea_log", "LotArea_log",
@@ -556,3 +556,177 @@ class TestModelAdjustment:
         model = build_model({"model": "lightgbm"}, comp)
         # Should not have predict_proba (regressors don't)
         assert not hasattr(model, "predict_proba")
+
+
+# ---------------------------------------------------------------------------
+# 8. Expanded feature engineering
+# ---------------------------------------------------------------------------
+
+class TestTargetEncoding:
+    @pytest.fixture
+    def small_df(self):
+        return pd.DataFrame({
+            "cat": ["A", "A", "B", "B", "A", "B"],
+            "num": [1, 2, 3, 4, 5, 6],
+        })
+
+    @pytest.fixture
+    def small_y(self):
+        return pd.Series([10, 20, 30, 40, 50, 60])
+
+    def test_target_encode_creates_column(self, comp, small_df, small_y):
+        config = {"target_encode": ["cat"]}
+        out, state = comp.apply_feature_config(
+            small_df, config, y=small_y, is_train=True)
+        assert "cat_te" in out.columns
+        assert pd.api.types.is_numeric_dtype(out["cat_te"])
+
+    def test_target_encode_no_leakage(self, small_df, small_y):
+        """Leave-one-out: each row's encoding excludes its own y value."""
+        from solvers.competitions.base import CompetitionBase
+
+        class _Dummy(CompetitionBase):
+            slug = "dummy-te"
+            metric_name = "rmse"
+            higher_is_better = False
+            def load_data(self): pass
+            def score(self, y_true, y_pred): pass
+            def format_submission(self, ids, preds): pass
+
+        comp = _Dummy()
+        config = {"target_encode": ["cat"]}
+        out, _ = comp.apply_feature_config(
+            small_df, config, y=small_y, is_train=True)
+
+        # Group A: indices 0,1,4 with y=[10,20,50]. Sum=80, count=3.
+        # LOO for idx 0: (80-10)/(3-1) = 35.0
+        # LOO for idx 1: (80-20)/(3-1) = 30.0
+        # LOO for idx 4: (80-50)/(3-1) = 15.0
+        assert out.loc[0, "cat_te"] == pytest.approx(35.0)
+        assert out.loc[1, "cat_te"] == pytest.approx(30.0)
+        assert out.loc[4, "cat_te"] == pytest.approx(15.0)
+
+    def test_target_encode_val_uses_mean(self, comp, small_df, small_y):
+        """Validation data gets plain category mean (not LOO)."""
+        config = {"target_encode": ["cat"]}
+        _, state = comp.apply_feature_config(
+            small_df, config, y=small_y, is_train=True)
+
+        val_df = pd.DataFrame({"cat": ["A", "B"], "num": [99, 99]})
+        out, _ = comp.apply_feature_config(
+            val_df, config, is_train=False, fitted_state=state)
+
+        # Group A mean: (10+20+50)/3 = 26.667
+        # Group B mean: (30+40+60)/3 = 43.333
+        assert out.loc[0, "cat_te"] == pytest.approx(80.0 / 3, abs=0.01)
+        assert out.loc[1, "cat_te"] == pytest.approx(130.0 / 3, abs=0.01)
+
+    def test_target_encode_unknown_category_gets_global_mean(self, comp, small_df, small_y):
+        config = {"target_encode": ["cat"]}
+        _, state = comp.apply_feature_config(
+            small_df, config, y=small_y, is_train=True)
+
+        val_df = pd.DataFrame({"cat": ["C"], "num": [99]})
+        out, _ = comp.apply_feature_config(
+            val_df, config, is_train=False, fitted_state=state)
+
+        global_mean = small_y.mean()  # 35.0
+        assert out.loc[0, "cat_te"] == pytest.approx(global_mean)
+
+
+class TestAggregationsEval:
+    def test_eval_expressions_compute_correctly(self, comp):
+        df = pd.DataFrame({
+            "TotalBsmtSF": [100, 200],
+            "1stFlrSF": [300, 400],
+            "2ndFlrSF": [50, 60],
+            "YrSold": [2010, 2008],
+            "YearBuilt": [1990, 2000],
+        })
+        config = {"aggregations": ["TotalSF", "HouseAge"]}
+        out, _ = comp.apply_feature_config(df, config)
+        assert out.loc[0, "TotalSF"] == pytest.approx(450)
+        assert out.loc[1, "TotalSF"] == pytest.approx(660)
+        assert out.loc[0, "HouseAge"] == pytest.approx(20)
+        assert out.loc[1, "HouseAge"] == pytest.approx(8)
+
+    def test_dict_aggregation_with_custom_expression(self, comp):
+        df = pd.DataFrame({"OverallQual": [7, 5], "GrLivArea": [1500, 800]})
+        config = {"aggregations": {"QualPerSF": "OverallQual / GrLivArea"}}
+        out, _ = comp.apply_feature_config(df, config)
+        assert out.loc[0, "QualPerSF"] == pytest.approx(7.0 / 1500)
+        assert out.loc[1, "QualPerSF"] == pytest.approx(5.0 / 800)
+
+
+class TestOutlierFilter:
+    def test_outlier_filter_removes_rows_train_only(self, comp):
+        df = pd.DataFrame({
+            "GrLivArea": [1000, 5000, 2000],
+            "OverallQual": [5, 7, 8],
+        })
+        config = {"outlier_filter": "GrLivArea < 4000"}
+
+        # Train: should filter
+        out_train, _ = comp.apply_feature_config(
+            df, config, is_train=True)
+        assert len(out_train) == 2
+        assert 5000 not in out_train["GrLivArea"].values
+
+        # Test: should not filter
+        out_test, _ = comp.apply_feature_config(
+            df, config, is_train=False)
+        assert len(out_test) == 3
+
+    def test_outlier_filter_y_alignment(self, comp):
+        df = pd.DataFrame({
+            "GrLivArea": [1000, 5000, 2000],
+            "OverallQual": [5, 7, 8],
+        })
+        y = pd.Series([10, 20, 30])
+        config = {"outlier_filter": "GrLivArea < 4000"}
+        out, _ = comp.apply_feature_config(
+            df, config, y=y, is_train=True)
+        y_aligned = y.loc[out.index]
+        assert list(y_aligned.values) == [10, 30]
+
+
+class TestImputation:
+    def test_imputation_median(self, comp):
+        df = pd.DataFrame({
+            "a": [1.0, np.nan, 3.0, 5.0],
+            "b": [10.0, 20.0, np.nan, 40.0],
+        })
+        config = {"imputation": "median"}
+        out, state = comp.apply_feature_config(
+            df, config, is_train=True)
+        assert not out.isna().any().any()
+        # Median of a=[1,3,5] is 3.0
+        assert out.loc[1, "a"] == pytest.approx(3.0)
+
+    def test_imputation_val_uses_fitted(self, comp):
+        train_df = pd.DataFrame({"a": [1.0, 2.0, 3.0]})
+        val_df = pd.DataFrame({"a": [np.nan]})
+        config = {"imputation": "median"}
+        _, state = comp.apply_feature_config(
+            train_df, config, is_train=True)
+        out, _ = comp.apply_feature_config(
+            val_df, config, is_train=False, fitted_state=state)
+        # Train median of [1,2,3] is 2.0
+        assert out.loc[0, "a"] == pytest.approx(2.0)
+
+
+class TestPostProcess:
+    def test_clip(self, comp):
+        preds = np.array([5.0, 15.0, 25.0])
+        result = comp.apply_post_process(preds, {"post_process": {"clip": [10, 20]}})
+        np.testing.assert_array_equal(result, [10.0, 15.0, 20.0])
+
+    def test_exp(self, comp):
+        preds = np.array([0.0, 1.0, 2.0])
+        result = comp.apply_post_process(preds, {"post_process": {"exp": True}})
+        np.testing.assert_allclose(result, np.expm1(preds))
+
+    def test_no_post_process(self, comp):
+        preds = np.array([1.0, 2.0])
+        result = comp.apply_post_process(preds, {})
+        np.testing.assert_array_equal(result, preds)

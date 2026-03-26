@@ -28,25 +28,8 @@ class CustomerChurnCompetition(CompetitionBase):
             },
             "polynomial": ["tenure", "MonthlyCharges"],
             "drop_columns": ["gender", "PhoneService"],
+            "target_encode": ["Contract", "InternetService", "PaymentMethod"],
         }
-
-    def apply_feature_config(self, X, feature_config):
-        if not feature_config:
-            return X
-        X = X.copy()
-
-        def _col(d, name):
-            return d[name] if name in d.columns else 0.0
-
-        agg_formulas = {
-            "AvgMonthlyCharge": lambda d: _col(d, "TotalCharges") / (_col(d, "tenure") + 1),
-            "ChargeIncrease": lambda d: _col(d, "MonthlyCharges") - _col(d, "TotalCharges") / (_col(d, "tenure") + 1),
-        }
-        for name in feature_config.get("aggregations", []):
-            if name in agg_formulas:
-                X[name] = agg_formulas[name](X)
-
-        return super().apply_feature_config(X, feature_config)
 
     def load_data(self):
         train_df = pd.read_csv(os.path.join(self.data_dir, "train.csv"))
