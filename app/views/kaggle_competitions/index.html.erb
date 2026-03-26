@@ -6,7 +6,9 @@
       <th>Name</th>
       <th>Slug</th>
       <th>Metric</th>
+      <th>Direction</th>
       <th>Experiments</th>
+      <th>Created</th>
       <th></th>
     </tr>
   </thead>
@@ -16,7 +18,9 @@
         <td><%= competition.name %></td>
         <td><%= competition.slug %></td>
         <td><%= competition.metric %></td>
+        <td><%= competition.higher_is_better ? "higher ↑" : "lower ↓" %></td>
         <td><%= competition.experiments.count %></td>
+        <td><%= competition.created_at.strftime("%Y-%m-%d") %></td>
         <td><%= link_to 'Edit', edit_kaggle_competition_path(competition) %></td>
       </tr>
     <% end %>
