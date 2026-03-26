@@ -24,6 +24,6 @@ class KaggleCompetitionsController < ApplicationController
   private
 
   def competition_params
-    params.require(:kaggle_competition).permit(:name, :slug, :metric)
+    params.require(:kaggle_competition).permit(:name, :slug, :metric, :higher_is_better)
   end
 end

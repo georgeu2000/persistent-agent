@@ -14,6 +14,10 @@
     <%= f.text_field :metric %>
   </p>
   <p>
+    <%= f.label :higher_is_better, "Direction" %>
+    <%= f.select :higher_is_better, [["Higher is better", true], ["Lower is better", false]], { prompt: "-- select --" } %>
+  </p>
+  <p>
     <%= f.submit 'Save' %>
     <%= link_to 'Cancel', kaggle_competitions_path %>
   </p>
