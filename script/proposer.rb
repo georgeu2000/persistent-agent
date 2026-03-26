@@ -48,20 +48,6 @@ def valid_cv_score?(experiment)
   score.is_a?(Numeric) && score.finite?
 end
 
-# our best score (prefer LB score, fall back to CV)
-completed = competition.experiments.where(status: 'completed').to_a
-lb_scores = completed.filter_map(&:kaggle_public_score)
-cv_scores = completed.select { |e| valid_cv_score?(e) }.map { |e| e.results['cv_score'] }
-our_best_score = if lb_scores.any?
-  best = higher ? lb_scores.max : lb_scores.min
-  "#{best.round(5)} (LB)"
-elsif cv_scores.any?
-  best = higher ? cv_scores.max : cv_scores.min
-  "#{best.round(5)} (CV)"
-else
-  'no completed experiments'
-end
-
 # build submitted experiments text (CV → LB mapping)
 submitted = competition.experiments.where(:submitted_at.ne => nil, :kaggle_public_score.ne => nil).to_a
 submitted_text = if submitted.any?
@@ -137,7 +123,7 @@ prompt = prompt_template
   .gsub('{{metric}}', competition.metric)
   .gsub('{{metric_direction}}', metric_direction)
   .gsub('{{top_lb_score}}', top_lb_score)
-  .gsub('{{our_best_score}}', our_best_score)
+  .gsub('{{our_best_score}}', best_score)
   .gsub('{{leaderboard}}', leaderboard)
   .gsub('{{submissions}}', submissions)
   .gsub('{{submitted}}', submitted_text)
