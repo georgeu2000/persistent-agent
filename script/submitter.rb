@@ -56,7 +56,11 @@ best.update(submitted_at: Time.now)
 print "\nGetting leaderboard score from Kaggle..."
 10.times do
   sleep 15
-  output, _ = Open3.capture2e(kaggle_bin, 'competitions', 'submissions', '--csv', competition.slug)
+  output, poll_status = Open3.capture2e(kaggle_bin, 'competitions', 'submissions', '--csv', competition.slug)
+  unless poll_status.success?
+    print "\n  Warning: kaggle submissions command failed: #{output.lines.first&.strip}"
+    next
+  end
   score = KaggleScores.parse_score(output, best.id)
   if score
     best.update(kaggle_public_score: score)
