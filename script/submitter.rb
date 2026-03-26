@@ -46,7 +46,9 @@ message = "Experiment #{best.id} - CV #{best.results['cv_score'].round(6)}"
 kaggle_bin = 'venv/bin/kaggle'
 kaggle_cmd = [ kaggle_bin, 'competitions', 'submit', '-c', competition.slug, '-f', submission_file, '-m', message ]
 puts "Submitting: #{kaggle_cmd.shelljoin}"
-system(*kaggle_cmd)
+unless system(*kaggle_cmd)
+  abort "Kaggle submission failed (exit code #{$?.exitstatus})"
+end
 
 best.update(submitted_at: Time.now)
 

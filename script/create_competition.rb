@@ -42,13 +42,15 @@ zips.each do |zip|
   File.delete(zip)
 end
 
-# Verify required files
-unless File.exist?("#{data_path}/train.csv")
-  abort("Error: train.csv not found in #{data_path}. Check the competition slug and data format.")
+# Verify required files (March Mania and similar competitions use non-standard filenames)
+data_files = Dir.glob("#{data_path}/*.csv")
+if data_files.empty?
+  abort("Error: no CSV files found in #{data_path}. Check the competition slug and data format.")
 end
 
-unless File.exist?("#{data_path}/test.csv")
-  abort("Error: test.csv not found in #{data_path}. Check the competition slug and data format.")
+unless File.exist?("#{data_path}/train.csv") || File.exist?("#{data_path}/test.csv")
+  puts "Note: train.csv/test.csv not found — this competition may use non-standard data files."
+  puts "  Found: #{data_files.map { |f| File.basename(f) }.join(', ')}"
 end
 
 # Create or find the competition record
