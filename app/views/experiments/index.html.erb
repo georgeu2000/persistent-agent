@@ -52,9 +52,7 @@
           <% else %>
             <%= experiment.status %>
           <% end %>
-          <% unless experiment.status == 'completed' %>
-            <%= button_to '✕', experiment_path(experiment, competition_id: @current_competition&.id), method: :delete, class: 'btn-delete', form: { onsubmit: "return confirm('Delete this experiment?')" } %>
-          <% end %>
+          <%= button_to '✕', experiment_path(experiment, competition_id: @current_competition&.id), method: :delete, class: 'btn-delete', form: { onsubmit: "return confirm('Delete this experiment?')" } %>
         </td>
       </tr>
     <% end %>

@@ -104,9 +104,52 @@ tr:hover { background: #f8f9fa; }
   font-size: 0.8rem;
 }
 
+.btn-delete {
+  background: none;
+  border: none;
+  color: #adb5bd;
+  cursor: pointer;
+  font-size: 0.85rem;
+  padding: 0.2rem 0.4rem;
+  border-radius: 4px;
+  transition: color 0.15s, background 0.15s;
+}
+
+.btn-delete:hover {
+  color: #e03131;
+  background: #fff5f5;
+}
+
 .col-status {
   text-align: center;
   font-size: 1.2rem;
+}
+
+.features-summary {
+  margin-top: 0.4rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.features-label {
+  font-weight: 600;
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #868e96;
+  margin-right: 0.2rem;
+}
+
+.features-tag {
+  display: inline-block;
+  background: #e8f4f8;
+  color: #1c7ed6;
+  padding: 0.1rem 0.4rem;
+  border-radius: 3px;
+  font-size: 0.7rem;
+  font-weight: 500;
 }
 
 .config-entry {

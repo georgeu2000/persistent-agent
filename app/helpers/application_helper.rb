@@ -6,20 +6,24 @@ module ApplicationHelper
     "hist_gradient_boosting" => "model-amber"
   }.freeze
 
-  ENSEMBLE_META_KEYS = %w[model models weights].freeze
+  ENSEMBLE_META_KEYS = %w[model models weights features].freeze
 
   def render_hash(hash)
     return "" if hash.nil?
 
     model_type = hash["model"] || hash[:model]
+    features = hash["features"] || hash[:features]
 
+    parts = []
     if model_type == "ensemble"
-      render_ensemble(hash)
+      parts << render_ensemble(hash)
     elsif model_type
-      render(partial: "experiments/model_card", locals: { item: hash })
+      parts << render(partial: "experiments/model_card", locals: { item: hash.except("features", :features) })
     else
-      safe_join(hash.map { |k, v| content_tag(:div, "#{k}: #{v}", class: "config-entry") })
+      parts << safe_join(hash.map { |k, v| content_tag(:div, "#{k}: #{v}", class: "config-entry") })
     end
+    parts << render_features(features) if features.present?
+    safe_join(parts)
   end
 
   def format_duration(seconds)
@@ -37,6 +41,36 @@ module ApplicationHelper
   end
 
   private
+
+  def render_features(features)
+    return "" if features.blank?
+
+    tags = []
+
+    log_cols = features["log_transform"] || []
+    tags << "log(#{log_cols.length})" if log_cols.any?
+
+    interactions = features["interactions"] || []
+    tags << "#{interactions.length} interact" if interactions.any?
+
+    polynomial = features["polynomial"] || []
+    tags << "poly(#{polynomial.length})" if polynomial.any?
+
+    aggregations = features["aggregations"]
+    if aggregations.is_a?(Array) && aggregations.any?
+      tags.concat(aggregations)
+    elsif aggregations.is_a?(Hash) && aggregations.any?
+      tags.concat(aggregations.keys)
+    end
+
+    drop_cols = features["drop_columns"] || []
+    tags << "drop #{drop_cols.length}" if drop_cols.any?
+
+    content_tag(:div, class: "features-summary") do
+      content_tag(:span, "features", class: "features-label") +
+        safe_join(tags.map { |t| content_tag(:span, t, class: "features-tag") })
+    end
+  end
 
   def render_ensemble(config)
     sub_models = config["models"] || config[:models] || []
