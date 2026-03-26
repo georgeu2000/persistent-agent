@@ -7,6 +7,8 @@ class KaggleCompetition
   field :metric, type: String
   field :higher_is_better, type: Boolean
 
+  validates :higher_is_better, inclusion: { in: [ true, false ], message: "must be set (run rake competitions:create)" }
+
   def data_path
     "data/#{slug}"
   end

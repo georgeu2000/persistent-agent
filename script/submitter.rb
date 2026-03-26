@@ -12,6 +12,7 @@ competition = KaggleCompetition.find_by(slug: slug) || abort("Competition not fo
 # metric direction from DB (single source of truth)
 abort("#{slug}: higher_is_better not set — run rake competitions:create") if competition.higher_is_better.nil?
 higher = competition.higher_is_better
+puts "Metric: #{competition.metric} (#{higher ? 'higher is better' : 'lower is better'})"
 
 # find the best completed, non-submitted experiment by cv_score
 candidates = competition.experiments

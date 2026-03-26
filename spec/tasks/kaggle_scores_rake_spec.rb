@@ -6,7 +6,7 @@ RSpec.describe 'kaggle:backfill_scores' do
     Rails.application.load_tasks
   end
 
-  let(:competition) { KaggleCompetition.create!(name: 'Test', slug: 'test-comp', metric: 'roc_auc') }
+  let(:competition) { KaggleCompetition.create!(name: 'Test', slug: 'test-comp', metric: 'roc_auc', higher_is_better: true) }
 
   let(:csv_output) { <<~CSV }
     fileName,date,description,status,publicScore,privateScore

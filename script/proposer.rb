@@ -24,6 +24,7 @@ end || "{}"
 abort("#{slug}: higher_is_better not set — run rake competitions:create") if competition.higher_is_better.nil?
 higher = competition.higher_is_better
 metric_direction = higher ? 'higher is better' : 'lower is better'
+puts "Metric: #{competition.metric} (#{metric_direction})"
 
 kaggle_bin = 'venv/bin/kaggle'
 leaderboard = `#{kaggle_bin} competitions leaderboard #{competition.slug} --show 2>&1`.strip
@@ -75,24 +76,28 @@ end
 history_summary = if all_experiments.any?
   all_experiments.each_with_index.map { |e, i|
     cv = e.results&.dig('cv_score')&.round(5)
-    score_str = cv ? "score=#{cv}" : "score=n/a"
+    lb = e.kaggle_public_score&.round(5)
+    score_str = [ cv ? "CV=#{cv}" : nil, lb ? "LB=#{lb}" : nil ].compact.join(', ')
+    score_str = "n/a" if score_str.empty?
     summary_str = e.summary || e.config&.dig('model') || 'unknown'
-    "##{i + 1} | #{score_str} | #{summary_str} | #{e.reasoning&.truncate(100)}"
+    "##{i + 1} (#{e.id}) | #{score_str} | #{summary_str} | #{e.reasoning&.truncate(100)}"
   }.join("\n")
 else
   "None yet"
 end
 
-# find the best experiment (by CV score, respecting metric direction; exclude invalid scores)
-scored_experiments = all_experiments.select { |e| valid_cv_score?(e) }
-best_experiment = if scored_experiments.any?
-  if higher
-    scored_experiments.max_by { |e| e.results['cv_score'] }
-  else
-    scored_experiments.min_by { |e| e.results['cv_score'] }
-  end
+# find the best experiment (prefer LB score when available, fall back to CV)
+lb_experiments = all_experiments.select { |e| s = e.kaggle_public_score; s.is_a?(Numeric) && s.finite? }
+cv_experiments = all_experiments.select { |e| valid_cv_score?(e) }
+best_experiment, best_score = if lb_experiments.any?
+  exp = higher ? lb_experiments.max_by(&:kaggle_public_score) : lb_experiments.min_by(&:kaggle_public_score)
+  [ exp, "#{exp.kaggle_public_score.round(5)} (LB)" ]
+elsif cv_experiments.any?
+  exp = higher ? cv_experiments.max_by { |e| e.results['cv_score'] } : cv_experiments.min_by { |e| e.results['cv_score'] }
+  [ exp, "#{exp.results['cv_score'].round(5)} (CV)" ]
+else
+  [ nil, "n/a" ]
 end
-best_score = best_experiment&.results&.dig('cv_score')&.round(5)&.to_s || "n/a"
 experiment_count = all_experiments.size.to_s
 best_config_text = if best_experiment
   JSON.pretty_generate(best_experiment.config)
