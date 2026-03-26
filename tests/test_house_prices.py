@@ -167,11 +167,16 @@ class TestFeatureEngineering:
             "Neighborhood":["NAmes", "CollgCr", "OldTown"],
         })
 
+    def _assert_col(self, out, col, expected_values, index):
+        """Assert a column matches expected values with correct index alignment."""
+        expected = pd.Series(expected_values, index=index, name=col)
+        pd.testing.assert_series_equal(out[col], expected, check_names=False)
+
     def test_total_sf_hardcoded(self, comp, known_df):
         config = {"features": {"aggregations": ["TotalSF"]}}
         out = comp.prepare_features(known_df, config)
         # 100+200+300=600, 0+300+0=300, 500+400+100=1000
-        assert list(out["TotalSF"]) == [600, 300, 1000]
+        self._assert_col(out, "TotalSF", [600, 300, 1000], known_df.index)
 
     def test_total_bath_hardcoded(self, comp, known_df):
         config = {"features": {"aggregations": ["TotalBath"]}}
@@ -179,45 +184,46 @@ class TestFeatureEngineering:
         # row0: 2 + 0.5*1 + 1 + 0.5*0 = 3.5
         # row1: 1 + 0.5*0 + 0 + 0.5*1 = 1.5
         # row2: 0 + 0.5*2 + 1 + 0.5*0 = 2.0
-        assert list(out["TotalBath"]) == [3.5, 1.5, 2.0]
+        self._assert_col(out, "TotalBath", [3.5, 1.5, 2.0], known_df.index)
 
     def test_total_porch_sf_hardcoded(self, comp, known_df):
         config = {"features": {"aggregations": ["TotalPorchSF"]}}
         out = comp.prepare_features(known_df, config)
         # row0: 50+10+0+0=60, row1: 0+20+5+0=25, row2: 100+0+0+30=130
-        assert list(out["TotalPorchSF"]) == [60, 25, 130]
+        self._assert_col(out, "TotalPorchSF", [60, 25, 130], known_df.index)
 
     def test_house_age_hardcoded(self, comp, known_df):
         config = {"features": {"aggregations": ["HouseAge"]}}
         out = comp.prepare_features(known_df, config)
         # 2009-1990=19, 2008-2000=8, 2010-1960=50
-        assert list(out["HouseAge"]) == [19, 8, 50]
+        self._assert_col(out, "HouseAge", [19, 8, 50], known_df.index)
 
     def test_remod_age_hardcoded(self, comp, known_df):
         config = {"features": {"aggregations": ["RemodAge"]}}
         out = comp.prepare_features(known_df, config)
         # 2009-2000=9, 2008-2005=3, 2010-1970=40
-        assert list(out["RemodAge"]) == [9, 3, 40]
+        self._assert_col(out, "RemodAge", [9, 3, 40], known_df.index)
 
     def test_log_transform_values(self, comp, known_df):
         config = {"features": {"log_transform": ["LotArea"]}}
         out = comp.prepare_features(known_df, config)
-        # log1p(10000) = 9.21044..., log1p(5000) = 8.51752..., log1p(20000) = 9.90349...
-        assert out["LotArea_log"].iloc[0] == pytest.approx(np.log1p(10000))
-        assert out["LotArea_log"].iloc[1] == pytest.approx(np.log1p(5000))
-        assert out["LotArea_log"].iloc[2] == pytest.approx(np.log1p(20000))
+        expected = pd.Series(
+            [np.log1p(10000), np.log1p(5000), np.log1p(20000)],
+            index=known_df.index,
+        )
+        pd.testing.assert_series_equal(out["LotArea_log"], expected, check_names=False)
 
     def test_interaction_values(self, comp, known_df):
         config = {"features": {"interactions": [["OverallQual", "GrLivArea"]]}}
         out = comp.prepare_features(known_df, config)
         # 7*1500=10500, 5*800=4000, 9*2000=18000
-        assert list(out["OverallQual_x_GrLivArea"]) == [10500, 4000, 18000]
+        self._assert_col(out, "OverallQual_x_GrLivArea", [10500, 4000, 18000], known_df.index)
 
     def test_polynomial_values(self, comp, known_df):
         config = {"features": {"polynomial": ["OverallQual"]}}
         out = comp.prepare_features(known_df, config)
         # 7^2=49, 5^2=25, 9^2=81
-        assert list(out["OverallQual_sq"]) == [49, 25, 81]
+        self._assert_col(out, "OverallQual_sq", [49, 25, 81], known_df.index)
 
     def test_drop_columns(self, comp, known_df):
         config = {"features": {"drop_columns": ["Neighborhood"]}}
@@ -229,9 +235,9 @@ class TestFeatureEngineering:
         config = {"features": {"aggregations": ["TotalSF"], "log_transform": ["LotArea"]}}
         out = comp.prepare_features(known_df, config)
         # Original TotalBsmtSF should be untouched
-        assert list(out["TotalBsmtSF"]) == [100, 0, 500]
+        self._assert_col(out, "TotalBsmtSF", [100, 0, 500], known_df.index)
         # Original LotArea should still be raw (not logged)
-        assert list(out["LotArea"]) == [10000, 5000, 20000]
+        self._assert_col(out, "LotArea", [10000, 5000, 20000], known_df.index)
 
     def test_train_and_test_get_same_transforms(self, comp):
         """Same config applied to train and test must produce identical
@@ -251,30 +257,33 @@ class TestFeatureEngineering:
 
     def test_feature_config_actually_used_by_pipeline(self, comp, monkeypatch):
         """Verify the pipeline actually passes the feature config through.
-        If features are silently ignored, train/test data would have the
-        same column count with and without features."""
+        Spy on every prepare_features call and assert across all of them."""
         monkeypatch.setattr(
             "solvers.solve.get_competition", lambda slug: comp,
         )
         from solvers.solve import train as _train
-        from sklearn.model_selection import KFold
 
-        # Intercept prepare_features calls to capture column counts
-        seen_columns = []
+        seen_calls = []
         orig_prepare = comp.prepare_features
 
         def spy_prepare(X, config=None):
             result = orig_prepare(X, config)
-            seen_columns.append(set(result.columns))
+            seen_calls.append(set(result.columns))
             return result
 
         monkeypatch.setattr(comp, "prepare_features", spy_prepare)
 
-        seen_columns.clear()
+        # Run without features
+        seen_calls.clear()
         _train(comp.slug, {"model": "ridge", "n_folds": 2})
-        bare_cols = seen_columns[0]
+        assert len(seen_calls) > 0, "prepare_features was never called"
+        # No call should contain engineered columns
+        for cols in seen_calls:
+            assert "TotalSF" not in cols, "TotalSF appeared without feature config"
+            assert "GrLivArea_log" not in cols, "GrLivArea_log appeared without feature config"
 
-        seen_columns.clear()
+        # Run with features
+        seen_calls.clear()
         _train(comp.slug, {
             "model": "ridge",
             "n_folds": 2,
@@ -284,12 +293,12 @@ class TestFeatureEngineering:
                 "drop_columns": ["Neighborhood"],
             },
         })
-        feat_cols = seen_columns[0]
-
-        assert "TotalSF" in feat_cols, "TotalSF aggregation was not applied"
-        assert "GrLivArea_log" in feat_cols, "log transform was not applied"
-        assert "Neighborhood" not in feat_cols, "drop_columns was not applied"
-        assert "TotalSF" not in bare_cols, "TotalSF appeared without feature config"
+        assert len(seen_calls) > 0, "prepare_features was never called"
+        # Every call should have the engineered columns and the drop applied
+        for cols in seen_calls:
+            assert "TotalSF" in cols, "TotalSF aggregation was not applied"
+            assert "GrLivArea_log" in cols, "log transform was not applied"
+            assert "Neighborhood" not in cols, "drop_columns was not applied"
 
     def test_no_nans_in_engineered_columns(self, comp):
         X_train, _, _, _ = comp.load_data()
@@ -377,23 +386,26 @@ class TestCVSanity:
 
     def test_model_beats_mean_baseline(self, comp, monkeypatch):
         """A trained model must beat always-predict-the-mean via CV.
-        If it doesn't, the pipeline isn't actually learning."""
+        Uses the competition's own splitter to ensure identical folds."""
         monkeypatch.setattr(
             "solvers.solve.get_competition", lambda slug: comp,
         )
-        from sklearn.model_selection import KFold
+        config = {"model": "ridge", "n_folds": 2}
         X_train, y_train, _, _ = comp.load_data()
 
-        # Compute mean-baseline score through the same CV procedure
-        splitter = KFold(n_splits=2, shuffle=True, random_state=42)
+        # Use the exact same splitter the pipeline uses
+        splitter = comp.get_cv_splitter(config)
+        groups = comp.get_cv_groups(X_train)
+        split_args = (X_train, y_train) if groups is None else (X_train, y_train, groups)
+
         baseline_scores = []
-        for train_idx, val_idx in splitter.split(X_train):
+        for train_idx, val_idx in splitter.split(*split_args):
             y_tr, y_val = y_train.iloc[train_idx], y_train.iloc[val_idx]
             mean_pred = np.full(len(y_val), y_tr.mean())
             baseline_scores.append(comp.score(y_val, mean_pred))
         baseline = float(np.mean(baseline_scores))
 
-        result = train(comp.slug, {"model": "ridge", "n_folds": 2})
+        result = train(comp.slug, config)
         assert result["cv_score"] < baseline, (
             f"Model ({result['cv_score']:.4f}) did not beat mean baseline ({baseline:.4f})"
         )

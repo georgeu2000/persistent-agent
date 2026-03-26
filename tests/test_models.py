@@ -118,6 +118,27 @@ def test_validate_ensemble_zero_sum_weights():
         ], "weights": [0.0, 0.0]})
 
 
+@pytest.mark.parametrize("model_name", [
+    name for name, entry in MODEL_REGISTRY.items()
+    if not entry.get('handles_nan', False)
+])
+def test_models_handle_nan_input(model_name, dummy_data):
+    """Models that don't natively handle NaN must still work because
+    build_model wraps them with an imputer."""
+    X, y = dummy_data
+    X_nan = X.copy()
+    # Sprinkle NaN into 10% of values
+    rng = np.random.RandomState(99)
+    mask = rng.random(X_nan.shape) < 0.1
+    X_nan[mask] = np.nan
+
+    model = build_model({"model": model_name})
+    model.fit(X_nan, y)
+    preds = model.predict(X_nan)
+    assert len(preds) == len(y)
+    assert not np.any(np.isnan(preds))
+
+
 def test_validate_limits_rejects_n_folds():
     errors = validate_limits({"model": "lightgbm", "n_folds": 10})
     assert any("n_folds" in e for e in errors)

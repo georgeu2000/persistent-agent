@@ -72,6 +72,11 @@ def build_model(config, comp=None):
             ('scaler', StandardScaler()),
             ('model', estimator),
         ])
+    elif not entry.get('handles_nan', False):
+        model = Pipeline([
+            ('imputer', SimpleImputer(strategy='median')),
+            ('model', estimator),
+        ])
     else:
         model = estimator
 
