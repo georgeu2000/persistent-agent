@@ -150,8 +150,7 @@ cv_lb_warning = begin
         - These are different experiments — CV is NOT a reliable signal right now.
 
         MANDATORY RULES while divergence exists:
-        - DO NOT propose target_encode
-        - DO NOT propose outlier_filter
+        - DO NOT use feature engineering techniques from the best CV experiments that are absent from the best LB experiments
         - EXPLOIT only around the best LB config (shown above as best experiment)
         - DO NOT treat CV improvement as progress — only LB improvement counts
         - Divergence resolves when best CV experiment and best LB experiment are the same or within 0.001 of each other on LB
