@@ -40,6 +40,8 @@ mlp: hidden_layer_sizes (list of ints), learning_rate_init (float), max_iter (in
 
 ensemble: combine multiple models by weighted-averaging their predicted probabilities. Requires a "models" array where each entry is a full model config (with its own "model" key and parameters), and an optional "weights" array (floats, automatically normalized — defaults to equal weights).
 
+stacking: train base models with out-of-fold predictions, then train a meta-learner on those predictions. Requires a "base_models" array (each entry is a full model config) and a "meta_model" (a single model config). The base models generate out-of-fold predictions that become features for the meta-learner. For test predictions, base models are retrained on the full training set. Use diverse base models (e.g., tree-based + linear) for best results. The meta-learner is typically a simple model like ridge or logistic_regression to avoid overfitting.
+
 Feature engineering (optional "features" key in config):
 You can include a "features" object to control feature engineering. Available transforms for this competition:
 ```json
@@ -60,6 +62,7 @@ HARD LIMITS — configs that violate these will be rejected and not trained:
 - n_folds: max 3
 - n_estimators, iterations, max_iter: max 500
 - ensemble: max 3 models
+- stacking: max 3 base models
 
 Return ONLY valid JSON with these keys:
 - reasoning: a string explaining your thought process
@@ -68,8 +71,11 @@ Return ONLY valid JSON with these keys:
 - ...any model-specific parameters from the list above
 - features: object with feature engineering config (optional, see above)
 - For ensemble: "models" (array of model configs) and optionally "weights" (array of floats)
+- For stacking: "base_models" (array of model configs) and "meta_model" (a single model config)
 
 Examples:
 {"reasoning": "Trying XGBoost with deeper trees", "model": "xgboost", "max_depth": 8, "n_estimators": 500, "learning_rate": 0.03}
 
 {"reasoning": "Ensemble top boosting models with heavier weight on LightGBM", "model": "ensemble", "models": [{"model": "lightgbm", "n_estimators": 500, "learning_rate": 0.03}, {"model": "xgboost", "max_depth": 8, "n_estimators": 400}, {"model": "catboost", "iterations": 500}], "weights": [0.5, 0.3, 0.2]}
+
+{"reasoning": "Stack diverse models — tree-based and linear — with ridge meta-learner", "model": "stacking", "base_models": [{"model": "lightgbm", "n_estimators": 500, "learning_rate": 0.03}, {"model": "xgboost", "max_depth": 8, "n_estimators": 400}, {"model": "extra_trees", "n_estimators": 300}], "meta_model": {"model": "ridge", "alpha": 1.0}}

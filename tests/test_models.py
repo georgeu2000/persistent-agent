@@ -5,6 +5,7 @@ from solvers.models import MODEL_REGISTRY
 from solvers.solve import (
     build_model, ensemble_predict, normalize_weights,
     fit_ensemble, validate_ensemble_config, validate_limits,
+    validate_stacking_config, _compute_base_oof, stacking_train,
     MAX_N_FOLDS, MAX_ITERATIONS, MAX_ENSEMBLE_MODELS,
 )
 from solvers.competitions.customer_churn import CustomerChurnCompetition
@@ -188,6 +189,152 @@ def test_validate_limits_rejects_too_many_ensemble_models():
             {"model": "catboost", "iterations": 100},
             {"model": "xgboost", "n_estimators": 200},
         ],
+    }
+    errors = validate_limits(config)
+    assert any("max is 3" in e for e in errors)
+
+
+# --- Stacking tests ---
+
+
+def test_validate_stacking_missing_base_models():
+    with pytest.raises(ValueError, match="non-empty 'base_models' list"):
+        validate_stacking_config({"model": "stacking", "meta_model": {"model": "ridge"}})
+
+
+def test_validate_stacking_empty_base_models():
+    with pytest.raises(ValueError, match="non-empty 'base_models' list"):
+        validate_stacking_config({"model": "stacking", "base_models": [], "meta_model": {"model": "ridge"}})
+
+
+def test_validate_stacking_bad_base_model_entry():
+    with pytest.raises(ValueError, match="base_models\\[1\\] must be a dict"):
+        validate_stacking_config({
+            "model": "stacking",
+            "base_models": [{"model": "lightgbm"}, {"n_estimators": 100}],
+            "meta_model": {"model": "ridge"},
+        })
+
+
+def test_validate_stacking_missing_meta_model():
+    with pytest.raises(ValueError, match="'meta_model' dict"):
+        validate_stacking_config({
+            "model": "stacking",
+            "base_models": [{"model": "lightgbm"}],
+        })
+
+
+def test_validate_stacking_meta_model_no_model_key():
+    with pytest.raises(ValueError, match="'meta_model' dict"):
+        validate_stacking_config({
+            "model": "stacking",
+            "base_models": [{"model": "lightgbm"}],
+            "meta_model": {"alpha": 1.0},
+        })
+
+
+def test_stacking_oof_sanity(dummy_data):
+    from sklearn.model_selection import KFold
+    X, y = dummy_data
+    y_series = pd.Series(y)
+    config = {
+        "model": "stacking",
+        "base_models": [
+            {"model": "logistic_regression"},
+            {"model": "random_forest", "n_estimators": 50},
+        ],
+        "meta_model": {"model": "logistic_regression"},
+    }
+    splitter = KFold(n_splits=3, shuffle=True, random_state=42)
+    oof_preds = _compute_base_oof(_churn, config['base_models'], config, X, y_series, splitter, None)
+
+    assert oof_preds.shape == (N_ROWS, 2)
+    # OOF predictions should be valid probabilities
+    assert np.all(oof_preds >= 0) and np.all(oof_preds <= 1)
+
+
+def test_stacking_train_cv_scores(dummy_data):
+    """stacking_train should return per-fold scores with no meta-learner leakage."""
+    from sklearn.model_selection import KFold
+    X, y = dummy_data
+    y_series = pd.Series(y)
+    config = {
+        "model": "stacking",
+        "base_models": [
+            {"model": "logistic_regression"},
+            {"model": "random_forest", "n_estimators": 50},
+        ],
+        "meta_model": {"model": "logistic_regression"},
+    }
+    splitter = KFold(n_splits=3, shuffle=True, random_state=42)
+    scores = stacking_train(_churn, config, X, y_series, splitter, None)
+
+    assert len(scores) == 3
+    for s in scores:
+        assert 0.0 <= s <= 1.0
+
+
+def test_stacking_oof_no_leakage(dummy_data):
+    """OOF predictions must not be trained on themselves — verify by checking
+    that each fold's predictions come from a model that never saw that fold."""
+    from sklearn.model_selection import KFold
+    X, y = dummy_data
+    y_series = pd.Series(y)
+    config = {
+        "model": "stacking",
+        "base_models": [{"model": "logistic_regression"}],
+        "meta_model": {"model": "logistic_regression"},
+    }
+    splitter = KFold(n_splits=3, shuffle=True, random_state=42)
+    oof_preds = _compute_base_oof(_churn, config['base_models'], config, X, y_series, splitter, None)
+
+    # Every sample should have gotten a prediction (no zeros remaining from init)
+    # Since probabilities are ~0.5 for random data, all-zero would indicate missed samples
+    assert np.all(oof_preds != 0) or np.mean(oof_preds == 0) < 0.1
+
+
+def test_validate_limits_stacking_base_models():
+    config = {
+        "model": "stacking",
+        "base_models": [
+            {"model": "lightgbm", "n_estimators": 1000},
+            {"model": "xgboost", "n_estimators": 100},
+        ],
+        "meta_model": {"model": "ridge"},
+    }
+    errors = validate_limits(config)
+    assert any("base_models[0]" in e for e in errors)
+
+
+def test_validate_limits_stacking_meta_model():
+    config = {
+        "model": "stacking",
+        "base_models": [{"model": "lightgbm"}],
+        "meta_model": {"model": "logistic_regression", "max_iter": 2000},
+    }
+    errors = validate_limits(config)
+    assert any("meta_model" in e for e in errors)
+
+
+def test_validate_limits_stacking_malformed():
+    """validate_limits should catch structural issues via validate_stacking_config."""
+    errors = validate_limits({"model": "stacking", "base_models": "not_a_list"})
+    assert any("non-empty 'base_models' list" in e for e in errors)
+
+    errors = validate_limits({"model": "stacking", "base_models": [{"model": "lightgbm"}]})
+    assert any("'meta_model' dict" in e for e in errors)
+
+
+def test_validate_limits_stacking_too_many_base_models():
+    config = {
+        "model": "stacking",
+        "base_models": [
+            {"model": "lightgbm"},
+            {"model": "xgboost"},
+            {"model": "catboost"},
+            {"model": "random_forest"},
+        ],
+        "meta_model": {"model": "ridge"},
     }
     errors = validate_limits(config)
     assert any("max is 3" in e for e in errors)

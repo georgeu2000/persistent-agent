@@ -35,6 +35,20 @@ def validate_limits(config):
         for i, sub in enumerate(config.get('models', [])):
             for err in validate_limits(sub):
                 errors.append(f"models[{i}]: {err}")
+    if config.get('model') == 'stacking':
+        try:
+            validate_stacking_config(config)
+        except ValueError as e:
+            errors.append(str(e))
+            return errors
+        num_base = len(config['base_models'])
+        if num_base > MAX_ENSEMBLE_MODELS:
+            errors.append(f"stacking has {num_base} base models, max is {MAX_ENSEMBLE_MODELS}")
+        for i, sub in enumerate(config['base_models']):
+            for err in validate_limits(sub):
+                errors.append(f"base_models[{i}]: {err}")
+        for err in validate_limits(config['meta_model']):
+            errors.append(f"meta_model: {err}")
     return errors
 
 
@@ -118,20 +132,125 @@ def ensemble_predict(comp, models, weights, X):
     return preds
 
 
+def validate_stacking_config(config):
+    if 'base_models' not in config or not isinstance(config['base_models'], list) or len(config['base_models']) == 0:
+        raise ValueError("Stacking config requires a non-empty 'base_models' list")
+    for i, sc in enumerate(config['base_models']):
+        if not isinstance(sc, dict) or 'model' not in sc:
+            raise ValueError(f"Stacking base_models[{i}] must be a dict with a 'model' key")
+    meta = config.get('meta_model')
+    if not isinstance(meta, dict) or 'model' not in meta:
+        raise ValueError("Stacking config requires a 'meta_model' dict with a 'model' key")
+
+
+def _base_col_names(n_base):
+    return [f"base_{j}" for j in range(n_base)]
+
+
+def _compute_base_oof(comp, base_configs, config, X_raw, y, splitter, groups):
+    """Generate out-of-fold predictions for each base model.
+
+    Returns an (n_samples, n_base) array where each row's predictions come
+    from a model that never trained on that row.
+    """
+    n_samples = len(y)
+    n_base = len(base_configs)
+    oof_preds = np.zeros((n_samples, n_base))
+    split_args = (X_raw, y) if groups is None else (X_raw, y, groups)
+
+    for train_idx, val_idx in splitter.split(*split_args):
+        X_train = comp.prepare_features(X_raw.iloc[train_idx], config)
+        X_val = comp.prepare_features(X_raw.iloc[val_idx], config)
+        y_train = y.iloc[train_idx]
+
+        for j, bc in enumerate(base_configs):
+            model = build_model(bc, comp)
+            model.fit(X_train, y_train)
+            oof_preds[val_idx, j] = comp.predict(model, X_val)
+
+    return oof_preds
+
+
+def stacking_train(comp, config, X_raw, y, splitter, groups):
+    """Train stacking and return per-fold CV scores (no meta-learner leakage).
+
+    The base-model OOF matrix is split again by the same folds: the
+    meta-learner trains on training-fold OOF rows and is scored on
+    held-out-fold OOF rows, giving an honest nested estimate.
+    """
+    base_configs = config['base_models']
+    meta_config = config.get('meta_model', {'model': 'ridge'})
+
+    oof_preds = _compute_base_oof(comp, base_configs, config, X_raw, y, splitter, groups)
+    col_names = _base_col_names(len(base_configs))
+
+    # Second pass: cross-validate the meta-learner on the OOF matrix
+    scores = []
+    split_args = (X_raw, y) if groups is None else (X_raw, y, groups)
+    for train_idx, val_idx in splitter.split(*split_args):
+        meta_X_train = pd.DataFrame(oof_preds[train_idx], columns=col_names)
+        meta_X_val = pd.DataFrame(oof_preds[val_idx], columns=col_names)
+        y_train, y_val = y.iloc[train_idx], y.iloc[val_idx]
+
+        meta_model = build_model(meta_config, comp)
+        meta_model.fit(meta_X_train, y_train)
+        preds = comp.predict(meta_model, meta_X_val)
+        scores.append(comp.score(y_val, preds))
+
+    return scores
+
+
+def stacking_submit(comp, config, X_train_raw, y_train, X_test_raw, splitter, groups):
+    """Train base models on full training set, predict test, then meta-predict."""
+    base_configs = config['base_models']
+    meta_config = config.get('meta_model', {'model': 'ridge'})
+    n_base = len(base_configs)
+    col_names = _base_col_names(n_base)
+
+    # OOF predictions for meta-learner training (shared helper)
+    oof_preds = _compute_base_oof(comp, base_configs, config, X_train_raw, y_train, splitter, groups)
+
+    # Train meta-learner on full OOF
+    meta_X = pd.DataFrame(oof_preds, columns=col_names)
+    meta_model = build_model(meta_config, comp)
+    meta_model.fit(meta_X, y_train)
+
+    # Train base models on full training set, predict test
+    X_train = comp.prepare_features(X_train_raw, config)
+    X_test = comp.prepare_features(X_test_raw, config)
+    test_base_preds = np.zeros((len(X_test), n_base))
+    for j, bc in enumerate(base_configs):
+        model = build_model(bc, comp)
+        model.fit(X_train, y_train)
+        test_base_preds[:, j] = comp.predict(model, X_test)
+
+    test_meta_X = pd.DataFrame(test_base_preds, columns=col_names)
+    return comp.predict(meta_model, test_meta_X)
+
+
 def train(slug, config):
     comp = get_competition(slug)
     X_raw, y, _, _ = comp.load_data()
 
-    is_ensemble = config.get('model') == 'ensemble'
+    model_type = config.get('model', 'lightgbm')
+    is_ensemble = model_type == 'ensemble'
+    is_stacking = model_type == 'stacking'
+
     if is_ensemble:
         validate_ensemble_config(config)
         sub_configs = config['models']
         raw_weights = config.get('weights', [1.0] * len(sub_configs))
+    if is_stacking:
+        validate_stacking_config(config)
 
     splitter = comp.get_cv_splitter(config)
     groups = comp.get_cv_groups(X_raw)
-    scores = []
 
+    if is_stacking:
+        scores = stacking_train(comp, config, X_raw, y, splitter, groups)
+        return {'cv_score': float(np.mean(scores)), 'std': float(np.std(scores))}
+
+    scores = []
     split_args = (X_raw, y) if groups is None else (X_raw, y, groups)
     for train_idx, val_idx in splitter.split(*split_args):
         X_train = comp.prepare_features(X_raw.iloc[train_idx], config)
@@ -155,18 +274,24 @@ def submit(slug, config, experiment_id):
     comp = get_competition(slug)
     X_train_raw, y_train, X_test_raw, test_ids = comp.load_data()
 
-    X_train = comp.prepare_features(X_train_raw, config)
-    X_test = comp.prepare_features(X_test_raw, config)
-    if config.get('model') == 'ensemble':
-        validate_ensemble_config(config)
-        sub_configs = config['models']
-        raw_weights = config.get('weights', [1.0] * len(sub_configs))
-        models, weights = fit_ensemble(sub_configs, raw_weights, X_train, y_train, comp)
-        preds = ensemble_predict(comp, models, weights, X_test)
+    if config.get('model') == 'stacking':
+        validate_stacking_config(config)
+        splitter = comp.get_cv_splitter(config)
+        groups = comp.get_cv_groups(X_train_raw)
+        preds = stacking_submit(comp, config, X_train_raw, y_train, X_test_raw, splitter, groups)
     else:
-        model = build_model(config, comp)
-        model.fit(X_train, y_train)
-        preds = comp.predict(model, X_test)
+        X_train = comp.prepare_features(X_train_raw, config)
+        X_test = comp.prepare_features(X_test_raw, config)
+        if config.get('model') == 'ensemble':
+            validate_ensemble_config(config)
+            sub_configs = config['models']
+            raw_weights = config.get('weights', [1.0] * len(sub_configs))
+            models, weights = fit_ensemble(sub_configs, raw_weights, X_train, y_train, comp)
+            preds = ensemble_predict(comp, models, weights, X_test)
+        else:
+            model = build_model(config, comp)
+            model.fit(X_train, y_train)
+            preds = comp.predict(model, X_test)
 
     submission = comp.format_submission(test_ids, preds)
     submissions_dir = os.path.join(comp.data_dir, 'submissions')

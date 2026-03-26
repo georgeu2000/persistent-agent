@@ -123,4 +123,5 @@ MODEL_REGISTRY = {
     },
 }
 
-SKIP_KEYS = {'model', 'n_folds', 'reasoning', 'models', 'weights', 'features'}
+SKIP_KEYS = {'model', 'n_folds', 'reasoning', 'models', 'weights', 'features',
+             'base_models', 'meta_model'}
