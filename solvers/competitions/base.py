@@ -151,44 +151,54 @@ class CompetitionBase(ABC):
                 except Exception:
                     pass  # skip expressions that fail
 
-        # --- Target encoding (leave-one-out on train, mean mapping on val/test) ---
+        # --- Target encoding (smoothed LOO on train, smoothed mean on val/test) ---
         te_cols = feature_config.get("target_encode", [])
+        te_smoothing = feature_config.get("te_smoothing", 20)
         if te_cols:
             if is_train and y is not None:
                 y_aligned = y.loc[X.index]
                 global_mean = float(y_aligned.mean())
-                te_state = {}
+                te_state = {"global_mean": global_mean, "smoothing": te_smoothing}
                 for col in te_cols:
                     if col not in X.columns:
                         continue
-                    # Compute per-category stats
                     cat_sum = y_aligned.groupby(X[col]).sum()
                     cat_count = y_aligned.groupby(X[col]).count()
                     te_state[col] = {
                         "cat_sum": cat_sum,
                         "cat_count": cat_count,
-                        "global_mean": global_mean,
                     }
-                    # Leave-one-out: (sum_cat - y_i) / (count_cat - 1)
+                    # Smoothed LOO: blend LOO estimate toward global mean
                     row_sum = X[col].map(cat_sum)
                     row_count = X[col].map(cat_count)
+                    # LOO numerator/denominator
+                    loo_mean = (row_sum - y_aligned) / (row_count - 1)
+                    # Smooth: weight by (count-1) vs smoothing param
+                    weight = (row_count - 1) / (row_count - 1 + te_smoothing)
                     te_name = f"{col}_te"
-                    X[te_name] = (row_sum - y_aligned) / (row_count - 1)
-                    # Fallback for categories with count=1
+                    X[te_name] = weight * loo_mean + (1 - weight) * global_mean
                     X[te_name] = X[te_name].fillna(global_mean)
+                    # Add regularization noise to prevent tree overfitting
+                    noise_std = float(y_aligned.std()) * 0.05
+                    rng = np.random.RandomState(42)
+                    X[te_name] += rng.normal(0, noise_std, len(X))
                     new_cols.append(te_name)
                 state["target_encoders"] = te_state
             else:
                 te_state = state.get("target_encoders", {})
+                global_mean = te_state.get("global_mean", 0)
+                smoothing = te_state.get("smoothing", 20)
                 for col in te_cols:
                     if col not in X.columns or col not in te_state:
                         continue
                     cat_sum = te_state[col]["cat_sum"]
                     cat_count = te_state[col]["cat_count"]
-                    global_mean = te_state[col]["global_mean"]
                     cat_mean = cat_sum / cat_count
+                    # Smooth: blend category mean toward global mean
+                    weight = cat_count / (cat_count + smoothing)
+                    smoothed = weight * cat_mean + (1 - weight) * global_mean
                     te_name = f"{col}_te"
-                    X[te_name] = X[col].map(cat_mean).fillna(global_mean)
+                    X[te_name] = X[col].map(smoothed).fillna(global_mean)
                     new_cols.append(te_name)
 
         # --- Log transforms ---

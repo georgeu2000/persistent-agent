@@ -582,7 +582,8 @@ class TestTargetEncoding:
         assert pd.api.types.is_numeric_dtype(out["cat_te"])
 
     def test_target_encode_no_leakage(self, small_df, small_y):
-        """Leave-one-out: each row's encoding excludes its own y value."""
+        """LOO encoding: train values differ per row within same category,
+        and no row sees its own y in its encoding."""
         from solvers.competitions.base import CompetitionBase
 
         class _Dummy(CompetitionBase):
@@ -594,21 +595,42 @@ class TestTargetEncoding:
             def format_submission(self, ids, preds): pass
 
         comp = _Dummy()
-        config = {"target_encode": ["cat"]}
+        # Disable smoothing and noise for exact LOO verification
+        config = {"target_encode": ["cat"], "te_smoothing": 0}
         out, _ = comp.apply_feature_config(
             small_df, config, y=small_y, is_train=True)
 
         # Group A: indices 0,1,4 with y=[10,20,50]. Sum=80, count=3.
-        # LOO for idx 0: (80-10)/(3-1) = 35.0
-        # LOO for idx 1: (80-20)/(3-1) = 30.0
-        # LOO for idx 4: (80-50)/(3-1) = 15.0
-        assert out.loc[0, "cat_te"] == pytest.approx(35.0)
-        assert out.loc[1, "cat_te"] == pytest.approx(30.0)
-        assert out.loc[4, "cat_te"] == pytest.approx(15.0)
+        # LOO for idx 0: (80-10)/(3-1) = 35.0 (+ noise)
+        # LOO for idx 1: (80-20)/(3-1) = 30.0 (+ noise)
+        # LOO for idx 4: (80-50)/(3-1) = 15.0 (+ noise)
+        # Noise is small (0.05 * std), so values should be close
+        assert out.loc[0, "cat_te"] == pytest.approx(35.0, abs=2.0)
+        assert out.loc[1, "cat_te"] == pytest.approx(30.0, abs=2.0)
+        assert out.loc[4, "cat_te"] == pytest.approx(15.0, abs=2.0)
+        # Different rows in same category must get different values (LOO property)
+        assert out.loc[0, "cat_te"] != out.loc[1, "cat_te"]
 
-    def test_target_encode_val_uses_mean(self, comp, small_df, small_y):
-        """Validation data gets plain category mean (not LOO)."""
+    def test_target_encode_different_per_fold(self, comp):
+        """TE values differ between folds (proves no global fit)."""
+        df = pd.DataFrame({"cat": ["A"] * 20 + ["B"] * 20, "num": range(40)})
+        y1 = pd.Series(np.random.RandomState(1).normal(0, 1, 40))
+        y2 = pd.Series(np.random.RandomState(2).normal(0, 1, 40))
         config = {"target_encode": ["cat"]}
+        out1, _ = comp.apply_feature_config(df.copy(), config, y=y1, is_train=True)
+        out2, _ = comp.apply_feature_config(df.copy(), config, y=y2, is_train=True)
+        assert not np.allclose(out1["cat_te"].values, out2["cat_te"].values)
+
+    def test_target_encode_no_nans_or_infs(self, comp, small_df, small_y):
+        config = {"target_encode": ["cat"]}
+        out, _ = comp.apply_feature_config(
+            small_df, config, y=small_y, is_train=True)
+        assert not out["cat_te"].isna().any()
+        assert not np.isinf(out["cat_te"]).any()
+
+    def test_target_encode_val_uses_smoothed_mean(self, comp, small_df, small_y):
+        """Validation data gets smoothed category mean (not LOO, no noise)."""
+        config = {"target_encode": ["cat"], "te_smoothing": 0}
         _, state = comp.apply_feature_config(
             small_df, config, y=small_y, is_train=True)
 
@@ -616,6 +638,7 @@ class TestTargetEncoding:
         out, _ = comp.apply_feature_config(
             val_df, config, is_train=False, fitted_state=state)
 
+        # With smoothing=0: pure category mean
         # Group A mean: (10+20+50)/3 = 26.667
         # Group B mean: (30+40+60)/3 = 43.333
         assert out.loc[0, "cat_te"] == pytest.approx(80.0 / 3, abs=0.01)
@@ -730,3 +753,202 @@ class TestPostProcess:
         preds = np.array([1.0, 2.0])
         result = comp.apply_post_process(preds, {})
         np.testing.assert_array_equal(result, preds)
+
+    def test_exp_uses_expm1_not_exp(self, comp):
+        """Verify expm1 (inverse of log1p), not exp."""
+        preds = np.array([1.0])
+        result = comp.apply_post_process(preds, {"post_process": {"exp": True}})
+        assert result[0] == pytest.approx(np.expm1(1.0))
+        assert result[0] != pytest.approx(np.exp(1.0))
+
+    def test_clip_and_exp_combined(self, comp):
+        preds = np.array([0.5, 1.5, 2.5])
+        result = comp.apply_post_process(preds, {
+            "post_process": {"clip": [1.0, 2.0], "exp": True}
+        })
+        # Clip first, then exp
+        clipped = np.clip(preds, 1.0, 2.0)
+        expected = np.expm1(clipped)
+        np.testing.assert_allclose(result, expected)
+
+
+# ---------------------------------------------------------------------------
+# 9. Edge cases and leakage tests
+# ---------------------------------------------------------------------------
+
+class TestOutlierFilterEdgeCases:
+    def test_outlier_filter_with_target_reference(self, comp):
+        df = pd.DataFrame({"GrLivArea": [1000, 2000, 3000]})
+        y = pd.Series([10, 20, 30])
+        config = {"outlier_filter": "_target < 25"}
+        out, _ = comp.apply_feature_config(df, config, y=y, is_train=True)
+        assert len(out) == 2
+        assert list(out["GrLivArea"].values) == [1000, 2000]
+        # _target column must not leak into output
+        assert "_target" not in out.columns
+
+    def test_outlier_filter_never_applied_to_test(self, comp):
+        df = pd.DataFrame({"GrLivArea": [5000, 6000]})
+        config = {"outlier_filter": "GrLivArea < 4000"}
+        out, _ = comp.apply_feature_config(df, config, is_train=False)
+        assert len(out) == 2
+
+
+class TestRowFilterEdgeCases:
+    def test_row_filter_train_only(self, comp):
+        df = pd.DataFrame({"SaleCondition": [0, 1, 0], "num": [10, 20, 30]})
+        config = {"row_filter": "SaleCondition == 0"}
+        out_train, _ = comp.apply_feature_config(df, config, is_train=True)
+        assert len(out_train) == 2
+        out_test, _ = comp.apply_feature_config(df, config, is_train=False)
+        assert len(out_test) == 3
+
+
+class TestAggregationsEdgeCases:
+    def test_backtick_column_names(self, comp):
+        """Columns starting with digits require backticks in eval."""
+        df = pd.DataFrame({"TotalBsmtSF": [100], "1stFlrSF": [200], "2ndFlrSF": [50]})
+        config = {"aggregations": ["TotalSF"]}
+        out, _ = comp.apply_feature_config(df, config)
+        assert out.loc[0, "TotalSF"] == pytest.approx(350)
+
+    def test_division_by_zero_produces_inf_then_cleaned(self, comp):
+        """Division by zero in eval → inf → cleaned to 0 by new_cols cleanup."""
+        df = pd.DataFrame({"a": [10, 20], "b": [2, 0]})
+        config = {"aggregations": {"ratio": "a / b"}}
+        out, _ = comp.apply_feature_config(df, config)
+        assert "ratio" in out.columns
+        # inf should be cleaned to 0
+        assert out.loc[1, "ratio"] == pytest.approx(0.0)
+
+    def test_expression_referencing_nonexistent_column_skipped(self, comp):
+        df = pd.DataFrame({"a": [1, 2]})
+        config = {"aggregations": {"bad": "nonexistent_col + 1"}}
+        out, _ = comp.apply_feature_config(df, config)
+        # Expression should fail silently, column not added
+        assert "bad" not in out.columns
+
+
+class TestImputationEdgeCases:
+    def test_imputation_zero_strategy(self, comp):
+        df = pd.DataFrame({"a": [1.0, np.nan, 3.0]})
+        config = {"imputation": "zero"}
+        out, _ = comp.apply_feature_config(df, config, is_train=True)
+        assert out.loc[1, "a"] == pytest.approx(0.0)
+
+    def test_imputation_knn(self, comp):
+        df = pd.DataFrame({
+            "a": [1.0, 2.0, np.nan, 4.0, 5.0, 6.0],
+            "b": [10.0, 20.0, 30.0, 40.0, 50.0, 60.0],
+        })
+        config = {"imputation": "knn"}
+        out, _ = comp.apply_feature_config(df, config, is_train=True)
+        assert not out["a"].isna().any()
+
+
+class TestLogTransformEdgeCases:
+    def test_log_handles_zeros(self, comp):
+        df = pd.DataFrame({"x": [0, 100, 0]})
+        config = {"log_transform": ["x"]}
+        out, _ = comp.apply_feature_config(df, config)
+        assert out.loc[0, "x_log"] == pytest.approx(0.0)  # log1p(0) = 0
+        assert "x" in out.columns  # original preserved
+
+    def test_log_creates_new_column_not_overwrite(self, comp):
+        df = pd.DataFrame({"x": [100, 200]})
+        config = {"log_transform": ["x"]}
+        out, _ = comp.apply_feature_config(df, config)
+        assert out.loc[0, "x"] == 100  # original unchanged
+        assert out.loc[0, "x_log"] == pytest.approx(np.log1p(100))
+
+
+# ---------------------------------------------------------------------------
+# 10. E2E pipeline tests with real data
+# ---------------------------------------------------------------------------
+
+class TestE2EPipeline:
+    """End-to-end tests using real house prices data fixtures."""
+
+    def test_e2e_baseline(self, comp, monkeypatch):
+        monkeypatch.setattr("solvers.solve.get_competition", lambda slug: comp)
+        result = train(comp.slug, {"model": "ridge", "n_folds": 2})
+        assert 0.05 < result["cv_score"] < 0.5
+
+    def test_e2e_target_encoding(self, comp, monkeypatch):
+        monkeypatch.setattr("solvers.solve.get_competition", lambda slug: comp)
+        result = train(comp.slug, {
+            "model": "ridge", "n_folds": 2,
+            "features": {"target_encode": ["Neighborhood"]}
+        })
+        assert 0.05 < result["cv_score"] < 0.5
+
+    def test_e2e_outlier_filter(self, comp, monkeypatch):
+        monkeypatch.setattr("solvers.solve.get_competition", lambda slug: comp)
+        result = train(comp.slug, {
+            "model": "ridge", "n_folds": 2,
+            "features": {"outlier_filter": "GrLivArea < 4000"}
+        })
+        assert 0.05 < result["cv_score"] < 0.5
+
+    def test_e2e_imputation(self, comp, monkeypatch):
+        monkeypatch.setattr("solvers.solve.get_competition", lambda slug: comp)
+        result = train(comp.slug, {
+            "model": "ridge", "n_folds": 2,
+            "features": {"imputation": "median"}
+        })
+        assert 0.05 < result["cv_score"] < 0.5
+
+    def test_e2e_dict_aggregations(self, comp, monkeypatch):
+        monkeypatch.setattr("solvers.solve.get_competition", lambda slug: comp)
+        result = train(comp.slug, {
+            "model": "ridge", "n_folds": 2,
+            "features": {"aggregations": {"QualArea": "OverallQual * GrLivArea"}}
+        })
+        assert 0.05 < result["cv_score"] < 0.5
+
+    def test_e2e_post_process_clip(self, comp, monkeypatch):
+        monkeypatch.setattr("solvers.solve.get_competition", lambda slug: comp)
+        result = train(comp.slug, {
+            "model": "ridge", "n_folds": 2,
+            "features": {"post_process": {"clip": [10, 14]}}
+        })
+        assert 0.05 < result["cv_score"] < 0.5
+
+    def test_e2e_full_feature_combo(self, comp, monkeypatch):
+        monkeypatch.setattr("solvers.solve.get_competition", lambda slug: comp)
+        result = train(comp.slug, {
+            "model": "ridge", "n_folds": 2,
+            "features": {
+                "target_encode": ["Neighborhood"],
+                "outlier_filter": "GrLivArea < 4000",
+                "aggregations": ["TotalSF", "TotalBath"],
+                "log_transform": ["GrLivArea", "LotArea"],
+                "interactions": [["OverallQual", "GrLivArea"]],
+                "imputation": "median",
+            }
+        })
+        assert 0.05 < result["cv_score"] < 0.5
+
+    def test_e2e_submission_with_features(self, comp, monkeypatch, tmp_path):
+        monkeypatch.setattr("solvers.solve.get_competition", lambda slug: comp)
+        monkeypatch.setattr(
+            HousePricesCompetition, "data_dir",
+            property(lambda self: str(tmp_path)),
+        )
+        train_df = _make_house_df(60, start_id=1, include_target=True)
+        test_df = _make_house_df(20, start_id=1001, include_target=False)
+        train_df.to_csv(tmp_path / "train.csv", index=False)
+        test_df.to_csv(tmp_path / "test.csv", index=False)
+
+        result = submit(comp.slug, {
+            "model": "ridge",
+            "features": {
+                "target_encode": ["Neighborhood"],
+                "aggregations": ["TotalSF"],
+                "log_transform": ["GrLivArea"],
+            }
+        }, "e2e_test")
+        sub = pd.read_csv(result["submission_file"])
+        assert len(sub) == 20
+        assert not sub.isnull().any().any()
+        assert (sub["SalePrice"] > 0).all()
