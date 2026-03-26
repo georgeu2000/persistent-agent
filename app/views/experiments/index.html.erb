@@ -16,7 +16,6 @@
       <th>Reasoning</th>
       <th>Results</th>
       <th>Duration</th>
-      <th>Created</th>
       <th>Kaggle</th>
       <th>Submitted</th>
       <th></th>
@@ -35,7 +34,6 @@
           <% end %>
         </td>
         <td class="col-duration"><%= format_duration(experiment.results&.dig('duration_seconds')) %></td>
-        <td class="col-date"><time datetime="<%= experiment.created_at&.iso8601 %>"></time></td>
         <td class="col-score"><%= number_with_precision(experiment.kaggle_public_score, precision: 5) if experiment.kaggle_public_score %></td>
         <td class="col-date"><% if experiment.submitted_at %><time datetime="<%= experiment.submitted_at.iso8601 %>"></time><% end %></td>
         <td class="col-status">
