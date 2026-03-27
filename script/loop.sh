@@ -4,7 +4,7 @@
 set -e
 
 SLUG="${1:?Usage: script/loop.sh <slug> [repetitions]}"
-COUNT="${2:-10}"
+COUNT="${2:-1}"
 
 git pull
 
