@@ -28,7 +28,7 @@ class ProposerService
       submissions: submissions
     ).build
 
-    @logger.info("[Proposer] Prompt built (#{prompt.length} chars)")
+    puts "[Proposer] Sent prompt with length #{prompt.length}"
 
     config, reasoning, summary = invoke_llm(prompt)
     @logger.info("[Proposer] Proposed #{format_model(config)}")
