@@ -66,6 +66,21 @@ module ApplicationHelper
       tags.concat(aggregations.keys)
     end
 
+    te_cols = features["target_encode"] || []
+    tags << "te(#{te_cols.length})" if te_cols.any?
+
+    outlier = features["outlier_filter"]
+    tags << "outlier_filter" if outlier.present?
+
+    row_filter = features["row_filter"]
+    tags << "row_filter" if row_filter.present?
+
+    imputation = features["imputation"]
+    tags << "impute(#{imputation})" if imputation.present?
+
+    post_process = features["post_process"]
+    tags << "post(#{post_process})" if post_process.present?
+
     drop_cols = features["drop_columns"] || []
     tags << "drop #{drop_cols.length}" if drop_cols.any?
 
@@ -99,6 +114,7 @@ module ApplicationHelper
 
   def render_ensemble(config)
     sub_models = config["models"] || config[:models] || []
+    weights = config["weights"] || config[:weights]
     meta = config.except(*ENSEMBLE_META_KEYS)
 
     parts = []
@@ -107,8 +123,12 @@ module ApplicationHelper
         content_tag(:strong, "#{k}: ") + h(v.to_s)
       end
     end
-    sub_models.each do |item|
+    sub_models.each_with_index do |item, i|
+      weight_tag = if weights&.at(i)
+        content_tag(:span, "w=#{weights[i]}", class: "features-tag")
+      end
       parts << render(partial: "experiments/model_card", locals: { item: item })
+      parts << weight_tag if weight_tag
     end
     safe_join(parts)
   end
