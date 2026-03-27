@@ -74,6 +74,24 @@ class CompetitionBase(ABC):
         """
         return {}
 
+    def column_names(self):
+        """Return training column names.
+
+        Override this for competitions with expensive load_data() to avoid
+        materializing the full dataset just for column introspection.
+        Result is memoized after the first call.
+        """
+        if not hasattr(self, "_column_names"):
+            X_train, _y, _X_test, _ids = self.load_data()
+            self._column_names = X_train.columns.tolist()
+        return self._column_names
+
+    def full_feature_space(self):
+        """Return feature_space enriched with available_columns from the data."""
+        space = dict(self.feature_space())
+        space.setdefault("available_columns", self.column_names())
+        return space
+
     def apply_feature_config(self, X_train, X_test, feature_config, *,
                              y_train=None):
         """Apply feature engineering from config.

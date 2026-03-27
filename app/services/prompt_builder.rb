@@ -48,12 +48,48 @@ class PromptBuilder
       "leaderboard" => leaderboard,
       "submissions" => submissions,
       "submitted" => submitted_text,
-      "feature_space" => feature_space,
+      "available_columns" => available_columns_text,
+      "suggested_transforms" => suggested_transforms_text,
       "stuck_warning" => stuck_warning(best_score),
       "cv_lb_warning" => cv_lb_warning,
       "max_n_folds" => limits.fetch("max_n_folds", 5).to_s,
       "max_iterations" => limits.fetch("max_iterations", 1000).to_s
     }
+  end
+
+  def parsed_feature_space
+    @parsed_feature_space ||= JSON.parse(feature_space)
+  rescue JSON::ParserError => e
+    Rails.logger.warn("[PromptBuilder] Feature space JSON parse error for #{competition.slug}: #{e.message}")
+    @feature_space_parse_error = true
+    {}
+  end
+
+  def feature_space_parse_error?
+    parsed_feature_space unless defined?(@feature_space_parse_error)
+    @feature_space_parse_error == true
+  end
+
+  MAX_DISPLAYED_COLUMNS = 200
+
+  def available_columns_text
+    return "(feature_space JSON was invalid — columns unavailable)" if feature_space_parse_error?
+
+    cols = parsed_feature_space["available_columns"]
+    return "(not available)" unless cols.is_a?(Array) && cols.any?
+
+    if cols.size > MAX_DISPLAYED_COLUMNS
+      cols.first(MAX_DISPLAYED_COLUMNS).join(", ") + " ... (#{cols.size - MAX_DISPLAYED_COLUMNS} more)"
+    else
+      cols.join(", ")
+    end
+  end
+
+  def suggested_transforms_text
+    return "(feature_space JSON was invalid)" if feature_space_parse_error?
+
+    transforms = parsed_feature_space.except("available_columns")
+    transforms.any? ? JSON.pretty_generate(transforms) : "{}"
   end
 
   def format_top_entry(entry)

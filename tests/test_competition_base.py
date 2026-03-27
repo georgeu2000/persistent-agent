@@ -36,6 +36,16 @@ class ValidCompetition(CompetitionBase):
         return pd.DataFrame({"id": test_ids, "pred": predictions})
 
 
+class ValidCompetitionWithFeatureSpace(ValidCompetition):
+    slug = "test-valid-fs"
+
+    def feature_space(self):
+        return {
+            "interactions": [["a", "b"]],
+            "polynomial": ["a"],
+        }
+
+
 class CompetitionMissingSlug(CompetitionBase):
     metric_name = "brier_score"
     higher_is_better = False
@@ -261,3 +271,63 @@ class TestRegistry:
     def test_register_requires_competition_base_subclass(self):
         with pytest.raises(TypeError, match="must be a subclass"):
             register_competition(str)
+
+
+# ---------------------------------------------------------------------------
+# Contract: full_feature_space() merges available_columns from load_data
+# ---------------------------------------------------------------------------
+
+class TestFullFeatureSpace:
+    def test_includes_available_columns(self):
+        comp = ValidCompetition()
+        result = comp.full_feature_space()
+        assert "available_columns" in result
+        assert result["available_columns"] == ["a", "b"]
+
+    def test_preserves_existing_feature_space(self):
+        comp = ValidCompetitionWithFeatureSpace()
+        result = comp.full_feature_space()
+        assert result["interactions"] == [["a", "b"]]
+        assert result["polynomial"] == ["a"]
+        assert result["available_columns"] == ["a", "b"]
+
+    def test_empty_feature_space_still_has_columns(self):
+        comp = ValidCompetition()
+        assert comp.feature_space() == {}
+        result = comp.full_feature_space()
+        assert result["available_columns"] == ["a", "b"]
+
+    def test_does_not_mutate_feature_space_dict(self):
+        comp = ValidCompetitionWithFeatureSpace()
+        original = comp.feature_space()
+        comp.full_feature_space()
+        assert "available_columns" not in original
+
+    def test_column_names_default_uses_load_data(self):
+        comp = ValidCompetition()
+        assert comp.column_names() == ["a", "b"]
+
+    def test_column_names_override_avoids_load_data(self):
+        class CheapColumns(ValidCompetition):
+            slug = "test-cheap"
+
+            def column_names(self):
+                return ["x", "y", "z"]
+
+            def load_data(self):
+                raise RuntimeError("should not be called")
+
+        comp = CheapColumns()
+        result = comp.full_feature_space()
+        assert result["available_columns"] == ["x", "y", "z"]
+
+    def test_preserves_curated_available_columns(self):
+        class CuratedColumns(ValidCompetition):
+            slug = "test-curated"
+
+            def feature_space(self):
+                return {"available_columns": ["curated_only"]}
+
+        comp = CuratedColumns()
+        result = comp.full_feature_space()
+        assert result["available_columns"] == ["curated_only"]

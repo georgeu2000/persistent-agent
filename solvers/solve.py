@@ -205,7 +205,7 @@ if __name__ == '__main__':
     elif mode == 'feature_space':
         slug = sys.argv[2]
         comp = get_competition(slug)
-        result = comp.feature_space()
+        result = comp.full_feature_space()
     elif mode == 'competition_meta':
         slug = sys.argv[2]
         comp = get_competition(slug)

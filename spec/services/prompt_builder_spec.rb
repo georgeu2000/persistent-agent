@@ -59,9 +59,59 @@ RSpec.describe PromptBuilder do
         expect(prompt).to include("max 1000")
       end
 
-      it "includes feature space" do
+      it "includes feature space in suggested transforms" do
         prompt = subject.build
         expect(prompt).to include("GrLivArea")
+      end
+
+      it "shows (not available) when no available_columns" do
+        prompt = subject.build
+        expect(prompt).to include("(not available)")
+      end
+    end
+
+    context "with invalid feature_space JSON" do
+      let(:feature_space) { "not valid json {{{" }
+
+      it "surfaces error in available columns" do
+        prompt = subject.build
+        expect(prompt).to include("feature_space JSON was invalid")
+      end
+
+      it "surfaces error in suggested transforms" do
+        prompt = subject.build
+        expect(prompt).to include("feature_space JSON was invalid")
+      end
+
+      it "still produces a prompt with no unresolved placeholders" do
+        prompt = subject.build
+        expect(prompt).not_to match(/\{\{[a-z_]+\}\}/)
+      end
+    end
+
+    context "with available_columns in feature_space" do
+      let(:feature_space) { '{"available_columns": ["col_a", "col_b"], "polynomial": ["col_a"]}' }
+
+      it "renders available columns" do
+        prompt = subject.build
+        expect(prompt).to include("col_a, col_b")
+      end
+
+      it "excludes available_columns from suggested transforms" do
+        prompt = subject.build
+        expect(prompt).not_to match(/"available_columns"/)
+      end
+    end
+
+    context "with many available_columns" do
+      let(:cols) { (1..250).map { |i| "col_#{i}" } }
+      let(:feature_space) { { "available_columns" => cols }.to_json }
+
+      it "truncates to MAX_DISPLAYED_COLUMNS with count" do
+        prompt = subject.build
+        expect(prompt).to include("col_200")
+        expect(prompt).not_to include("col_201,")
+        expect(prompt).to include("50 more")
       end
 
       it "includes leaderboard" do

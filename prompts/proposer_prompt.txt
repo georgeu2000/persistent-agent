@@ -72,9 +72,14 @@ ensemble: combine multiple models by weighted-averaging their predicted probabil
 stacking: train base models with out-of-fold predictions, then train a meta-learner on those predictions. Requires a "base_models" array (each entry is a full model config) and a "meta_model" (a single model config). The base models generate out-of-fold predictions that become features for the meta-learner. For test predictions, base models are retrained on the full training set. Use diverse base models (e.g., tree-based + linear) for best results. The meta-learner is typically a simple model like ridge or logistic_regression to avoid overfitting.
 
 Feature engineering (optional "features" key in config):
-You can include a "features" object to control feature engineering. Available transforms for this competition:
+You can include a "features" object to control feature engineering.
+
+Available columns (use any of these in custom aggregations, interactions, drop_columns, etc.):
+{{available_columns}}
+
+Suggested transforms (starting points, not exhaustive — you may use any available column above):
 ```json
-{{feature_space}}
+{{suggested_transforms}}
 ```
 
 The "features" object supports these keys:
