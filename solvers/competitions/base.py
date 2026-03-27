@@ -210,10 +210,11 @@ class CompetitionBase(ABC):
                 # Train: smoothed LOO (leave-one-out)
                 row_sum = X_train[col].map(cat_sum)
                 row_count = X_train[col].map(cat_count_train)
-                loo_mean = (row_sum - y_aligned) / (row_count - 1)
-                weight = (row_count - 1) / (row_count - 1 + te_smoothing)
+                safe_denom = (row_count - 1).clip(lower=1)
+                loo_mean = (row_sum - y_aligned) / safe_denom
+                weight = (row_count - 1).clip(lower=0) / (
+                    (row_count - 1).clip(lower=0) + te_smoothing)
                 X_train[te_name] = weight * loo_mean + (1 - weight) * global_mean
-                X_train[te_name] = X_train[te_name].fillna(global_mean)
                 # Add regularization noise to prevent tree overfitting
                 noise_std = float(y_aligned.std()) * 0.05
                 rng = np.random.RandomState(42)
