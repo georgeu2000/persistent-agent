@@ -46,7 +46,9 @@ submission_file = result['submission_file']
 puts "Submission file: #{submission_file}"
 
 # submit to kaggle
-message = "Experiment #{best.id} - CV #{best.results['cv_score'].round(6)}"
+cv_score = best.results&.dig('cv_score')
+cv_label = cv_score ? "CV #{cv_score.round(6)}" : "no CV"
+message = "Experiment #{best.id} - #{cv_label}"
 kaggle_bin = 'venv/bin/kaggle'
 kaggle_cmd = [ kaggle_bin, 'competitions', 'submit', '-c', competition.slug, '-f', submission_file, '-m', message ]
 puts "Submitting: #{kaggle_cmd.shelljoin}"
