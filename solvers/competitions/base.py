@@ -54,6 +54,15 @@ class CompetitionBase(ABC):
         """Get predictions from a fitted model. Override for classification."""
         return model.predict(X)
 
+    def predict_classification(self, model, X):
+        """Get class-1 probabilities, with decision_function fallback."""
+        if hasattr(model, "predict_proba"):
+            return model.predict_proba(X)[:, 1]
+        elif hasattr(model, "decision_function"):
+            from scipy.special import expit
+            return expit(model.decision_function(X))
+        raise ValueError(f"{type(model).__name__} has no predict_proba or decision_function")
+
     def adjust_model_entry(self, entry):
         """Adjust a MODEL_REGISTRY entry for this competition. Override to swap
         classifiers for regressors, change default params, etc."""

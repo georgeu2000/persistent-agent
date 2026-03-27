@@ -11,6 +11,9 @@ from .base import CompetitionBase, register_competition
 _DETAILED_START = 2003
 # Only train on recent seasons with detailed stats
 _TRAIN_START = 2003
+# Box score stat columns available in detailed results
+_DETAIL_COLS = ["FGM", "FGA", "FGM3", "FGA3", "FTM", "FTA",
+                "OR", "DR", "Ast", "TO", "Stl", "Blk"]
 
 
 def _parse_seed_number(seed_str):
@@ -42,8 +45,7 @@ def _build_team_stats(data_dir, season, prefix):
             if team not in stats:
                 stats[team] = {"games": 0, "wins": 0, "pts_for": 0, "pts_against": 0}
                 if use_detailed:
-                    for col in ["FGM", "FGA", "FGM3", "FGA3", "FTM", "FTA",
-                                "OR", "DR", "Ast", "TO", "Stl", "Blk"]:
+                    for col in _DETAIL_COLS:
                         stats[team][col] = 0
                         stats[team][f"opp_{col}"] = 0
 
@@ -54,16 +56,14 @@ def _build_team_stats(data_dir, season, prefix):
                 s["pts_for"] += row["WScore"]
                 s["pts_against"] += row["LScore"]
                 if use_detailed:
-                    for col in ["FGM", "FGA", "FGM3", "FGA3", "FTM", "FTA",
-                                "OR", "DR", "Ast", "TO", "Stl", "Blk"]:
+                    for col in _DETAIL_COLS:
                         s[col] += row[f"W{col}"]
                         s[f"opp_{col}"] += row[f"L{col}"]
             else:
                 s["pts_for"] += row["LScore"]
                 s["pts_against"] += row["WScore"]
                 if use_detailed:
-                    for col in ["FGM", "FGA", "FGM3", "FGA3", "FTM", "FTA",
-                                "OR", "DR", "Ast", "TO", "Stl", "Blk"]:
+                    for col in _DETAIL_COLS:
                         s[col] += row[f"L{col}"]
                         s[f"opp_{col}"] += row[f"W{col}"]
 
@@ -225,12 +225,7 @@ class MarchManiaCompetition(CompetitionBase):
         return X["_season"] if "_season" in X.columns else None
 
     def predict(self, model, X):
-        if hasattr(model, "predict_proba"):
-            return model.predict_proba(X)[:, 1]
-        elif hasattr(model, "decision_function"):
-            from scipy.special import expit
-            return expit(model.decision_function(X))
-        raise ValueError(f"{type(model).__name__} has no predict_proba or decision_function")
+        return self.predict_classification(model, X)
 
     def score(self, y_true, y_pred):
         return float(brier_score_loss(y_true, y_pred))

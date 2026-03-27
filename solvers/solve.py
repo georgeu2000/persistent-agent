@@ -12,7 +12,6 @@ from solvers.competitions.base import get_competition
 from solvers.ensemble import (
     validate_ensemble_config, fit_ensemble, ensemble_predict,
     validate_stacking_config, stacking_train, stacking_submit,
-    normalize_weights, _compute_base_oof, _base_col_names,
 )
 import solvers.competitions  # noqa: F401 — auto-discover plugins
 

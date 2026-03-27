@@ -56,12 +56,7 @@ class CustomerChurnCompetition(CompetitionBase):
         return X_train, y_train, X_test, test_ids
 
     def predict(self, model, X):
-        if hasattr(model, "predict_proba"):
-            return model.predict_proba(X)[:, 1]
-        elif hasattr(model, "decision_function"):
-            from scipy.special import expit
-            return expit(model.decision_function(X))
-        raise ValueError(f"{type(model).__name__} has no predict_proba or decision_function")
+        return self.predict_classification(model, X)
 
     def score(self, y_true, y_pred):
         return float(roc_auc_score(y_true, y_pred))
