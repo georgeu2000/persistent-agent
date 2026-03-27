@@ -56,8 +56,7 @@ class PromptBuilder
       "submissions_remaining" => submissions_remaining.to_s,
       "max_n_folds" => limits.fetch("max_n_folds", 5).to_s,
       "max_iterations" => limits.fetch("max_iterations", 1000).to_s,
-      "feature_importance_top10" => feature_importance_top10_text,
-      "feature_importance_bottom10" => feature_importance_bottom10_text,
+      "feature_importance" => feature_importance_text,
       "model_correlation_matrix" => model_correlation_matrix_text,
       "target_description" => target_description_text,
       "feature_dictionary" => feature_dictionary_text
@@ -162,7 +161,7 @@ class PromptBuilder
   def stuck_warning(best_score)
     stale = summary.no_improvement_for
     if stale >= 10
-      "URGENT: PLATEAU DETECTED. You have run #{stale} experiments without a win. You are now in RESET mode. Your primary goal is to simplify the feature set and increase model diversity. Do not tweak parameters."
+      "URGENT: PLATEAU DETECTED. You have run #{stale} experiments without a win. You are now in RESET mode. Your primary goal is to simplify the feature set (ablate low-importance features) and increase model diversity (force non-tree models like Ridge/KNN). Do not tweak parameters."
     elsif stale >= 5
       "Note: Recent experiments haven't improved. Consider wider exploration or fundamentally different models."
     else
@@ -214,11 +213,7 @@ class PromptBuilder
     end
   end
 
-  def feature_importance_top10_text
-    "(Not yet implemented in backend)"
-  end
-
-  def feature_importance_bottom10_text
+  def feature_importance_text
     "(Not yet implemented in backend)"
   end
 
