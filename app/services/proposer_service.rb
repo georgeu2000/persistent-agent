@@ -77,7 +77,18 @@ class ProposerService
   def fetch_submissions
     out, status = Open3.capture2(KAGGLE_BIN, "competitions", "submissions", @competition.slug)
     @logger.warn("[Proposer] Kaggle submissions command failed: #{out.strip}") unless status.success?
-    out.strip
+    filter_submissions(out.strip)
+  end
+
+  def filter_submissions(raw)
+    current_ids = @competition.experiments.pluck(:id).map(&:to_s).to_set
+    return raw if current_ids.empty?
+
+    raw.lines.select { |line|
+      # Keep header/separator lines and any line not matching the submission filename pattern
+      !line.match?(/submission_[a-f0-9]+\.csv/) ||
+        current_ids.any? { |id| line.include?(id) }
+    }.join
   end
 
   def invoke_llm(prompt)

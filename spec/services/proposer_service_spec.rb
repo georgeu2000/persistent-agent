@@ -131,4 +131,53 @@ RSpec.describe ProposerService do
       expect(logger).to have_received(:warn).with(/Kaggle leaderboard command failed/)
     end
   end
+
+  describe "#filter_submissions" do
+    let(:service) { described_class.new(competition, logger: logger) }
+
+    let!(:exp1) { Experiment.create!(kaggle_competition: competition, status: "completed", summary: "exp1") }
+    let!(:exp2) { Experiment.create!(kaggle_competition: competition, status: "completed", summary: "exp2") }
+
+    let(:deleted_id) { "aabbccddeeff00112233aabb" }
+
+    let(:raw_submissions) do
+      [
+        "fileName                          date                 description  status    publicScore  privateScore",
+        "---                               ---                  ---          ---       ---          ---",
+        "submission_#{exp1.id}.csv          2026-03-20 10:00:00  auto         complete  0.150        0.000",
+        "submission_#{deleted_id}.csv       2026-03-19 09:00:00  auto         complete  0.200        0.000",
+        "submission_#{exp2.id}.csv          2026-03-18 08:00:00  auto         complete  0.180        0.000"
+      ].join("\n")
+    end
+
+    it "keeps header and separator lines" do
+      result = service.send(:filter_submissions, raw_submissions)
+      expect(result).to include("fileName")
+      expect(result).to include("---")
+    end
+
+    it "keeps submissions for current experiments" do
+      result = service.send(:filter_submissions, raw_submissions)
+      expect(result).to include("submission_#{exp1.id}.csv")
+      expect(result).to include("submission_#{exp2.id}.csv")
+    end
+
+    it "removes submissions for deleted experiments" do
+      result = service.send(:filter_submissions, raw_submissions)
+      expect(result).not_to include(deleted_id)
+    end
+
+    it "returns raw output when no experiments exist" do
+      competition.experiments.destroy_all
+      raw = "fileName  date  score\n---  ---  ---\nsubmission_abc123.csv  2026-01-01  0.15"
+      result = service.send(:filter_submissions, raw)
+      expect(result).to eq(raw)
+    end
+
+    it "keeps lines that do not match the submission filename pattern" do
+      raw_with_extra = raw_submissions + "\nSome other info line"
+      result = service.send(:filter_submissions, raw_with_extra)
+      expect(result).to include("Some other info line")
+    end
+  end
 end
