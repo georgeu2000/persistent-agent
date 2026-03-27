@@ -84,6 +84,11 @@ module ApplicationHelper
     drop_cols = features["drop_columns"] || []
     tags << "drop #{drop_cols.length}" if drop_cols.any?
 
+    te_smoothing = features["te_smoothing"]
+    tags << "te_smooth(#{te_smoothing})" if te_smoothing.present?
+
+    tags << "combine_train_test" if features["combine_train_test"]
+
     content_tag(:div, class: "features-summary") do
       content_tag(:span, "features", class: "features-label") +
         safe_join(tags.map { |t| content_tag(:span, t, class: "features-tag") })
