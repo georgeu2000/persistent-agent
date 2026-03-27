@@ -193,6 +193,16 @@ def apply_feature_config(X_train, X_test, feature_config, *,
         except Exception:
             pass
 
+    if len(X_train) == 0:
+        filters = []
+        if outlier_expr:
+            filters.append(f"outlier_filter={outlier_expr!r}")
+        if row_expr:
+            filters.append(f"row_filter={row_expr!r}")
+        raise ValueError(
+            f"All training rows removed after filtering ({', '.join(filters)}). "
+            "Loosen the filter expressions or check for column name mismatches.")
+
     # --- X-only transforms ---
     combine = feature_config.get("combine_train_test", False)
     new_cols = []

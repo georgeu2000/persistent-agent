@@ -864,6 +864,22 @@ class TestRowFilterEdgeCases:
         assert len(out_train) == 2
         assert len(out_test) == 3  # test rows never filtered
 
+    def test_filter_removing_all_rows_raises(self, comp):
+        """Filters that empty the training set must raise, not silently pass."""
+        df = pd.DataFrame({"x": [1, 2, 3]})
+        empty = df.iloc[:0].copy()
+        config = {"row_filter": "x > 100"}
+        with pytest.raises(ValueError, match="All training rows removed"):
+            comp.apply_feature_config(df, empty, config)
+
+    def test_outlier_filter_removing_all_rows_raises(self, comp):
+        df = pd.DataFrame({"x": [1, 2, 3]})
+        empty = df.iloc[:0].copy()
+        y = pd.Series([10, 20, 30])
+        config = {"outlier_filter": "_target > 1000"}
+        with pytest.raises(ValueError, match="All training rows removed"):
+            comp.apply_feature_config(df, empty, config, y_train=y)
+
 
 class TestAggregationsEdgeCases:
     def test_backtick_column_names(self, comp):
