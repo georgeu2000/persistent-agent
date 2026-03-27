@@ -140,20 +140,21 @@ RSpec.describe ProposerService do
 
     let(:deleted_id) { "aabbccddeeff00112233aabb" }
 
+    # Real Kaggle CLI output format (captured from `kaggle competitions submissions`)
     let(:raw_submissions) do
-      [
-        "fileName                          date                 description  status    publicScore  privateScore",
-        "---                               ---                  ---          ---       ---          ---",
-        "submission_#{exp1.id}.csv          2026-03-20 10:00:00  auto         complete  0.150        0.000",
-        "submission_#{deleted_id}.csv       2026-03-19 09:00:00  auto         complete  0.200        0.000",
-        "submission_#{exp2.id}.csv          2026-03-18 08:00:00  auto         complete  0.180        0.000"
-      ].join("\n")
+      <<~OUTPUT.chomp
+        fileName                                 date                        description                                        status                     publicScore  privateScore
+        ---------------------------------------  --------------------------  -------------------------------------------------  -------------------------  -----------  ------------
+        submission_#{exp1.id}.csv  2026-03-27 01:46:32.897000  Experiment #{exp1.id} - CV 0.124308  SubmissionStatus.COMPLETE  0.12310
+        submission_#{deleted_id}.csv  2026-03-26 17:14:36.503000  Experiment #{deleted_id} - CV 0.121164  SubmissionStatus.COMPLETE  0.12505
+        submission_#{exp2.id}.csv  2026-03-26 14:45:38.873000  Experiment #{exp2.id} - CV 0.123837  SubmissionStatus.COMPLETE  0.12287
+      OUTPUT
     end
 
     it "keeps header and separator lines" do
       result = service.send(:filter_submissions, raw_submissions)
       expect(result).to include("fileName")
-      expect(result).to include("---")
+      expect(result).to include("-------")
     end
 
     it "keeps submissions for current experiments" do
@@ -169,15 +170,19 @@ RSpec.describe ProposerService do
 
     it "returns raw output when no experiments exist" do
       competition.experiments.destroy_all
-      raw = "fileName  date  score\n---  ---  ---\nsubmission_abc123.csv  2026-01-01  0.15"
-      result = service.send(:filter_submissions, raw)
-      expect(result).to eq(raw)
+      result = service.send(:filter_submissions, raw_submissions)
+      expect(result).to eq(raw_submissions)
     end
 
     it "keeps lines that do not match the submission filename pattern" do
       raw_with_extra = raw_submissions + "\nSome other info line"
       result = service.send(:filter_submissions, raw_with_extra)
       expect(result).to include("Some other info line")
+    end
+
+    it "handles empty input" do
+      result = service.send(:filter_submissions, "")
+      expect(result).to eq("")
     end
   end
 end
