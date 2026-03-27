@@ -168,10 +168,12 @@ RSpec.describe ProposerService do
       expect(result).not_to include(deleted_id)
     end
 
-    it "returns raw output when no experiments exist" do
+    it "strips all submission lines when no experiments exist" do
       competition.experiments.destroy_all
       result = service.send(:filter_submissions, raw_submissions)
-      expect(result).to eq(raw_submissions)
+      expect(result).to include("fileName")
+      expect(result).to include("-------")
+      expect(result).not_to include("submission_")
     end
 
     it "keeps lines that do not match the submission filename pattern" do

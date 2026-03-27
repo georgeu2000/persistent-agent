@@ -84,7 +84,6 @@ class ProposerService
 
   def filter_submissions(raw)
     current_ids = @competition.experiments.pluck(:id).map(&:to_s).to_set
-    return raw if current_ids.empty?
 
     raw.lines.select { |line|
       # Keep header/separator lines and any line not matching the submission filename pattern
