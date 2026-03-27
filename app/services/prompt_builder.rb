@@ -52,6 +52,7 @@ class PromptBuilder
       "suggested_transforms" => suggested_transforms_text,
       "stuck_warning" => stuck_warning(best_score),
       "cv_lb_warning" => cv_lb_warning,
+      "submissions_remaining" => submissions_remaining.to_s,
       "max_n_folds" => limits.fetch("max_n_folds", 5).to_s,
       "max_iterations" => limits.fetch("max_iterations", 1000).to_s
     }
@@ -159,6 +160,16 @@ class PromptBuilder
     else
       "The best experiment so far scored #{best_score}. Build on it \u2014 explore nearby configs, tune hyperparameters, or add feature engineering variations."
     end
+  end
+
+  KAGGLE_DAILY_LIMIT = 5
+
+  def submissions_remaining
+    today_utc = Time.now.utc.to_date
+    submitted_today = competition.experiments
+      .where(:submitted_at.gte => today_utc.to_time.utc)
+      .count
+    KAGGLE_DAILY_LIMIT - submitted_today
   end
 
   def cv_lb_warning

@@ -9,6 +9,7 @@ class Experiment
   field :status, type: String, default: "pending"
   field :submitted_at, type: Time
   field :kaggle_public_score, type: Float
+  field :submit_requested, type: Boolean, default: false
 
   belongs_to :kaggle_competition
 end

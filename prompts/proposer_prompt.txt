@@ -46,6 +46,13 @@ Submitted experiments (CV → Leaderboard score):
 
 {{cv_lb_warning}}
 
+Kaggle submissions remaining today: {{submissions_remaining}}
+
+You may request a Kaggle submission by setting "submit": true in your response JSON.
+Use this when you need LB validation on a specific hypothesis — for example, when CV and LB
+may be diverging, or when you want to test whether a feature change generalizes.
+Be selective — you have limited submissions per day. Do not submit every experiment.
+
 Target: The top leaderboard score is {{top_lb_score}}. Our best score is {{our_best_score}}. Close the gap.
 
 Available models and their tunable parameters:
@@ -118,6 +125,7 @@ Return ONLY valid JSON with these keys:
 - features: object with feature engineering config (optional, see above)
 - For ensemble: "models" (array of model configs) and optionally "weights" (array of floats)
 - For stacking: "base_models" (array of model configs) and "meta_model" (a single model config)
+- submit: boolean (optional, default false). Set to true to request a Kaggle submission of this experiment after it runs. Use sparingly — only when LB validation is needed.
 
 Examples:
 {"reasoning": "Trying XGBoost with deeper trees", "model": "xgboost", "max_depth": 8, "n_estimators": 500, "learning_rate": 0.03}

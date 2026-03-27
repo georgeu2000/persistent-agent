@@ -33,13 +33,15 @@ class ProposerService
     puts "[Proposer] Sent prompt (#{label})"
 
     config, reasoning, summary = invoke_llm(prompt)
-    @logger.info("[Proposer] Proposed #{format_model(config)}")
+    submit_requested = !!config.delete("submit")
+    @logger.info("[Proposer] Proposed #{format_model(config)}#{' (submit requested)' if submit_requested}")
 
     @competition.experiments.create!(
       config: config,
       reasoning: reasoning,
       summary: summary,
-      status: "pending"
+      status: "pending",
+      submit_requested: submit_requested
     )
   end
 

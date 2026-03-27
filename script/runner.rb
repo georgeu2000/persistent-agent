@@ -1,9 +1,11 @@
 require_relative '../config/environment'
 require_relative '../lib/format_model'
+require_relative '../lib/kaggle_scores'
 require 'open3'
 require 'shellwords'
 
 PYTHON = File.expand_path('../venv/bin/python3', __dir__)
+KAGGLE_BIN = File.expand_path('../venv/bin/kaggle', __dir__)
 
 # atomically claim one pending experiment
 experiment = Experiment
@@ -47,6 +49,43 @@ begin
   )
 
   puts "CV Score: #{result['cv_score'].round(6)} ± #{result['std'].round(6)} (#{result['duration_seconds']}s)"
+
+  # submit to Kaggle if requested by the proposer
+  if experiment.submit_requested
+    puts "Submitting to Kaggle (proposer requested)..."
+
+    # generate submission CSV
+    sub_stdout, sub_status = Open3.capture2(PYTHON, '-m', 'solvers.solve', 'submit', slug, config.to_json, experiment.id.to_s)
+    raise "submit generation failed with exit code #{sub_status.exitstatus}" unless sub_status.success?
+    submission_file = JSON.parse(sub_stdout)['submission_file']
+
+    # upload to Kaggle
+    cv_score = result['cv_score']
+    cv_label = cv_score ? "CV #{cv_score.round(6)}" : "no CV"
+    message = "Experiment #{experiment.id} - #{cv_label}"
+    unless system(KAGGLE_BIN, 'competitions', 'submit', '-c', slug, '-f', submission_file, '-m', message)
+      puts "Warning: Kaggle submission upload failed"
+    else
+      experiment.update!(submitted_at: Time.now)
+      puts "Submitted. Polling for LB score..."
+
+      10.times do
+        sleep 15
+        output, poll_status = Open3.capture2e(KAGGLE_BIN, 'competitions', 'submissions', '--csv', slug)
+        unless poll_status.success?
+          print "."
+          next
+        end
+        score = KaggleScores.parse_score(output, experiment.id)
+        if score
+          experiment.update!(kaggle_public_score: score)
+          puts "Leaderboard score: #{score}"
+          break
+        end
+        print "."
+      end
+    end
+  end
 rescue => e
   experiment.update!(status: 'failed', results: { error: e.message })
   raise
