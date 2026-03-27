@@ -164,7 +164,7 @@ class PromptBuilder
     if stale >= 10
       "URGENT: PLATEAU DETECTED. You have run #{stale} experiments without a win. You are now in RESET mode. Your primary goal is to simplify the feature set and increase model diversity. Do not tweak parameters."
     elsif stale >= 5
-      "Note: Recent experiments haven't improved. Consider wider exploration."
+      "Note: Recent experiments haven't improved. Consider wider exploration or fundamentally different models."
     else
       "The best experiment so far scored #{best_score}. Build on it \u2014 explore nearby configs, tune hyperparameters, or add feature engineering variations."
     end
