@@ -43,7 +43,6 @@ Our Kaggle submissions:
 
 Submitted experiments (CV → Leaderboard score):
 {{submitted}}
-If CV scores are not tracking leaderboard scores, consider whether your validation strategy or feature engineering needs adjustment.
 
 {{cv_lb_warning}}
 

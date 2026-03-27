@@ -61,7 +61,7 @@ class CompetitionSummary
   end
 
   def top_by_cv(n)
-    scored = completed_experiments.select { |e| e.results&.dig("cv_score") }
+    scored = completed_experiments.select { |e| valid_cv_score?(e) }
 
     sorted = if higher_is_better?
       scored.sort_by { |e| -e.results["cv_score"] }
@@ -76,6 +76,35 @@ class CompetitionSummary
         lb: exp.kaggle_public_score,
         summary: exp.summary
       }
+    end
+  end
+
+  def top_by_lb(n)
+    scored = completed_experiments.select { |e| valid_lb_score?(e) }
+
+    sorted = if higher_is_better?
+      scored.sort_by { |e| -e.kaggle_public_score }
+    else
+      scored.sort_by(&:kaggle_public_score)
+    end
+
+    sorted.first(n).map do |exp|
+      {
+        number: experiment_number(exp),
+        cv: exp.results&.dig("cv_score"),
+        lb: exp.kaggle_public_score,
+        summary: exp.summary
+      }
+    end
+  end
+
+  def best_experiment_with_score
+    if best_lb_experiment
+      [ best_lb_experiment, "#{best_lb.round(5)} (LB)" ]
+    elsif best_cv_experiment
+      [ best_cv_experiment, "#{best_cv.round(5)} (CV)" ]
+    else
+      [ nil, "n/a" ]
     end
   end
 
@@ -117,6 +146,16 @@ class CompetitionSummary
     competition.higher_is_better
   end
 
+  def valid_cv_score?(exp)
+    score = exp.results&.dig("cv_score")
+    score.is_a?(Numeric) && score.finite?
+  end
+
+  def valid_lb_score?(exp)
+    score = exp.kaggle_public_score
+    score.is_a?(Numeric) && score.finite?
+  end
+
   def score_better?(score, reference)
     if higher_is_better?
       score > reference
@@ -130,7 +169,7 @@ class CompetitionSummary
   end
 
   def completed_experiments
-    @completed_experiments ||= all_experiments.select { |e| e.status == "completed" && e.results&.dig("cv_score") }
+    @completed_experiments ||= all_experiments.select { |e| e.status == "completed" }
   end
 
   def experiment_number(exp)
@@ -140,9 +179,9 @@ class CompetitionSummary
   def best_by(field)
     candidates = case field
     when :cv
-      completed_experiments.select { |e| e.results&.dig("cv_score") }
+      completed_experiments.select { |e| valid_cv_score?(e) }
     when :lb
-      completed_experiments.select { |e| e.kaggle_public_score }
+      completed_experiments.select { |e| valid_lb_score?(e) }
     end
 
     return nil if candidates.empty?

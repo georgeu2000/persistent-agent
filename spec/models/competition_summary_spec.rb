@@ -189,4 +189,81 @@ RSpec.describe CompetitionSummary do
       expect(subject.cv_lb_gap).to be_nil
     end
   end
+
+  describe "top_by_lb" do
+    subject { described_class.new(competition) }
+
+    it "returns empty when no LB scores" do
+      create_experiment(results: { "cv_score" => 0.10 }, created_at: 1.hour.ago)
+      expect(subject.top_by_lb(5)).to eq([])
+    end
+
+    it "returns sorted by LB (lower is better)" do
+      create_experiment(results: { "cv_score" => 0.20 }, kaggle_public_score: 0.22, summary: "a", created_at: 2.hours.ago)
+      create_experiment(results: { "cv_score" => 0.15 }, kaggle_public_score: 0.14, summary: "b", created_at: 1.hour.ago)
+      create_experiment(results: { "cv_score" => 0.18 }, kaggle_public_score: 0.19, summary: "c", created_at: 30.minutes.ago)
+
+      top = subject.top_by_lb(2)
+      expect(top.size).to eq(2)
+      expect(top[0][:lb]).to eq(0.14)
+      expect(top[1][:lb]).to eq(0.19)
+    end
+
+    it "includes LB-only experiments (no CV score)" do
+      create_experiment(results: {}, kaggle_public_score: 0.11, summary: "lb only", created_at: 2.hours.ago)
+      create_experiment(results: { "cv_score" => 0.15 }, kaggle_public_score: 0.14, summary: "both", created_at: 1.hour.ago)
+
+      top = subject.top_by_lb(5)
+      expect(top.size).to eq(2)
+      expect(top[0][:lb]).to eq(0.11)
+      expect(top[0][:summary]).to eq("lb only")
+    end
+  end
+
+  describe "top_by_lb higher is better" do
+    let(:competition) do
+      KaggleCompetition.create!(name: "Titanic", slug: "titanic-lb", metric: "AUC", higher_is_better: true)
+    end
+    subject { described_class.new(competition) }
+
+    it "returns sorted descending" do
+      create_experiment(results: { "cv_score" => 0.80 }, kaggle_public_score: 0.78, summary: "a", created_at: 2.hours.ago)
+      create_experiment(results: { "cv_score" => 0.90 }, kaggle_public_score: 0.88, summary: "b", created_at: 1.hour.ago)
+
+      top = subject.top_by_lb(2)
+      expect(top[0][:lb]).to eq(0.88)
+      expect(top[1][:lb]).to eq(0.78)
+    end
+  end
+
+  describe "best_experiment_with_score" do
+    subject { described_class.new(competition) }
+
+    it "returns nil pair when no experiments" do
+      exp, score = subject.best_experiment_with_score
+      expect(exp).to be_nil
+      expect(score).to eq("n/a")
+    end
+
+    it "prefers LB over CV" do
+      create_experiment(results: { "cv_score" => 0.10 }, kaggle_public_score: 0.12, summary: "has lb", created_at: 1.hour.ago)
+      exp, score = subject.best_experiment_with_score
+      expect(exp.summary).to eq("has lb")
+      expect(score).to include("LB")
+    end
+
+    it "falls back to CV when no LB" do
+      create_experiment(results: { "cv_score" => 0.10 }, summary: "cv only", created_at: 1.hour.ago)
+      exp, score = subject.best_experiment_with_score
+      expect(exp.summary).to eq("cv only")
+      expect(score).to include("CV")
+    end
+
+    it "finds best LB from LB-only experiment (no CV)" do
+      create_experiment(results: {}, kaggle_public_score: 0.09, summary: "lb only", created_at: 1.hour.ago)
+      exp, score = subject.best_experiment_with_score
+      expect(exp.summary).to eq("lb only")
+      expect(score).to include("LB")
+    end
+  end
 end

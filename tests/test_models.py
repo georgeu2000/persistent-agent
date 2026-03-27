@@ -3,10 +3,13 @@ import pandas as pd
 import pytest
 from solvers.models import MODEL_REGISTRY
 from solvers.solve import (
-    build_model, ensemble_predict, normalize_weights,
-    fit_ensemble, validate_ensemble_config, validate_limits,
-    validate_stacking_config, _compute_base_oof, stacking_train,
+    build_model, validate_limits,
     MAX_N_FOLDS, MAX_ITERATIONS, MAX_ENSEMBLE_MODELS,
+)
+from solvers.ensemble import (
+    ensemble_predict, normalize_weights,
+    fit_ensemble, validate_ensemble_config,
+    validate_stacking_config, _compute_base_oof, stacking_train,
 )
 from solvers.competitions.customer_churn import CustomerChurnCompetition
 
@@ -50,7 +53,7 @@ def test_ensemble_sanity(dummy_data):
         {"model": "logistic_regression"},
         {"model": "random_forest", "n_estimators": 50},
     ]
-    models, weights = fit_ensemble(sub_configs, [0.6, 0.4], X, y)
+    models, weights = fit_ensemble(sub_configs, [0.6, 0.4], X, y, build_model)
     preds = ensemble_predict(_churn, models, weights, X)
 
     assert preds.shape == (N_ROWS,)
@@ -63,7 +66,7 @@ def test_ensemble_equal_weights(dummy_data):
         {"model": "logistic_regression"},
         {"model": "random_forest", "n_estimators": 50},
     ]
-    models, weights = fit_ensemble(sub_configs, [1.0, 1.0], X, y)
+    models, weights = fit_ensemble(sub_configs, [1.0, 1.0], X, y, build_model)
     preds = ensemble_predict(_churn, models, weights, X)
 
     p0 = get_probabilities(models[0], X)
@@ -246,7 +249,7 @@ def test_stacking_oof_sanity(dummy_data):
         "meta_model": {"model": "logistic_regression"},
     }
     splitter = KFold(n_splits=3, shuffle=True, random_state=42)
-    oof_preds = _compute_base_oof(_churn, config['base_models'], config, X, y_series, splitter, None)
+    oof_preds = _compute_base_oof(_churn, config['base_models'], config, X, y_series, splitter, None, model_builder=build_model)
 
     assert oof_preds.shape == (N_ROWS, 2)
     # OOF predictions should be valid probabilities
@@ -267,7 +270,7 @@ def test_stacking_train_cv_scores(dummy_data):
         "meta_model": {"model": "logistic_regression"},
     }
     splitter = KFold(n_splits=3, shuffle=True, random_state=42)
-    scores = stacking_train(_churn, config, X, y_series, splitter, None)
+    scores = stacking_train(_churn, config, X, y_series, splitter, None, model_builder=build_model)
 
     assert len(scores) == 3
     for s in scores:
@@ -286,7 +289,7 @@ def test_stacking_oof_no_leakage(dummy_data):
         "meta_model": {"model": "logistic_regression"},
     }
     splitter = KFold(n_splits=3, shuffle=True, random_state=42)
-    oof_preds = _compute_base_oof(_churn, config['base_models'], config, X, y_series, splitter, None)
+    oof_preds = _compute_base_oof(_churn, config['base_models'], config, X, y_series, splitter, None, model_builder=build_model)
 
     # Every sample should have gotten a prediction (no zeros remaining from init)
     # Since probabilities are ~0.5 for random data, all-zero would indicate missed samples
