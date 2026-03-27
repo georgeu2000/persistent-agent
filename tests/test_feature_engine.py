@@ -429,7 +429,119 @@ class TestTargetEncoding:
 
 
 # ---------------------------------------------------------------------------
-# Combined train+test consistency
+# combine_train_test flag
+# ---------------------------------------------------------------------------
+
+class TestCombineTrainTest:
+    def test_default_is_independent(self, comp, train_test):
+        """Without the flag, transforms are applied independently."""
+        X_train, X_test, _ = train_test
+        config = {"log_transform": ["a"]}
+        out_train, out_test = comp.apply_feature_config(X_train, X_test, config)
+        # Pointwise: results should match applying to each independently
+        expected_train = np.log1p(X_train["a"].clip(lower=0))
+        expected_test = np.log1p(X_test["a"].clip(lower=0))
+        np.testing.assert_allclose(out_train["a_log"], expected_train)
+        np.testing.assert_allclose(out_test["a_log"], expected_test)
+
+    def test_false_same_as_default(self, comp, train_test):
+        """Explicit False produces same result as absent flag."""
+        X_train, X_test, _ = train_test
+        config_default = {"log_transform": ["a"], "interactions": [["a", "b"]]}
+        config_false = {"log_transform": ["a"], "interactions": [["a", "b"]],
+                        "combine_train_test": False}
+        out_d_train, out_d_test = comp.apply_feature_config(
+            X_train, X_test, config_default)
+        out_f_train, out_f_test = comp.apply_feature_config(
+            X_train, X_test, config_false)
+        pd.testing.assert_frame_equal(out_d_train, out_f_train)
+        pd.testing.assert_frame_equal(out_d_test, out_f_test)
+
+    def test_true_uses_combined(self, comp, train_test):
+        """combine_train_test=True concats before transform."""
+        X_train, X_test, _ = train_test
+        config = {"log_transform": ["a"], "combine_train_test": True}
+        out_train, out_test = comp.apply_feature_config(X_train, X_test, config)
+        # Still pointwise, so values are the same — but verify both present
+        expected_train = np.log1p(X_train["a"].clip(lower=0))
+        expected_test = np.log1p(X_test["a"].clip(lower=0))
+        np.testing.assert_allclose(out_train["a_log"], expected_train)
+        np.testing.assert_allclose(out_test["a_log"], expected_test)
+
+    def test_true_interactions(self, comp, train_test):
+        X_train, X_test, _ = train_test
+        config = {"interactions": [["a", "b"]], "combine_train_test": True}
+        out_train, out_test = comp.apply_feature_config(X_train, X_test, config)
+        np.testing.assert_allclose(out_train["a_x_b"], X_train["a"] * X_train["b"])
+        np.testing.assert_allclose(out_test["a_x_b"], X_test["a"] * X_test["b"])
+
+    def test_true_aggregations(self, comp, train_test):
+        X_train, X_test, _ = train_test
+        config = {"aggregations": {"sum_ab": "a + b"}, "combine_train_test": True}
+        out_train, out_test = comp.apply_feature_config(X_train, X_test, config)
+        np.testing.assert_allclose(out_train["sum_ab"], X_train["a"] + X_train["b"])
+        np.testing.assert_allclose(out_test["sum_ab"], X_test["a"] + X_test["b"])
+
+    def test_true_polynomial(self, comp, train_test):
+        X_train, X_test, _ = train_test
+        config = {"polynomial": ["a"], "combine_train_test": True}
+        out_train, out_test = comp.apply_feature_config(X_train, X_test, config)
+        np.testing.assert_allclose(out_train["a_sq"], X_train["a"] ** 2)
+        np.testing.assert_allclose(out_test["a_sq"], X_test["a"] ** 2)
+
+    def test_true_drop_columns(self, comp, train_test):
+        X_train, X_test, _ = train_test
+        config = {"drop_columns": ["c"], "combine_train_test": True}
+        out_train, out_test = comp.apply_feature_config(X_train, X_test, config)
+        assert "c" not in out_train.columns
+        assert "c" not in out_test.columns
+
+    def test_false_drop_columns(self, comp, train_test):
+        X_train, X_test, _ = train_test
+        config = {"drop_columns": ["c"], "combine_train_test": False}
+        out_train, out_test = comp.apply_feature_config(X_train, X_test, config)
+        assert "c" not in out_train.columns
+        assert "c" not in out_test.columns
+
+    def test_target_encoding_uses_train_only_regardless(self, comp, train_test):
+        """Target encoding must use train labels only, regardless of combine flag."""
+        X_train, X_test, y_train = train_test
+        config_sep = {"target_encode": ["cat"], "combine_train_test": False}
+        config_comb = {"target_encode": ["cat"], "combine_train_test": True}
+        out_sep_train, out_sep_test = comp.apply_feature_config(
+            X_train, X_test, config_sep, y_train=y_train)
+        out_comb_train, out_comb_test = comp.apply_feature_config(
+            X_train, X_test, config_comb, y_train=y_train)
+        # Target encoding is after the combine/split, so results should be identical
+        np.testing.assert_allclose(out_sep_train["cat_te"], out_comb_train["cat_te"])
+        np.testing.assert_allclose(out_sep_test["cat_te"], out_comb_test["cat_te"])
+
+    def test_all_transforms_combined_flag(self, comp, train_test):
+        """Full config with combine_train_test=True produces valid output."""
+        X_train, X_test, y_train = train_test
+        config = {
+            "log_transform": ["a"],
+            "interactions": [["a", "b"]],
+            "polynomial": ["b"],
+            "aggregations": {"sum_ab": "a + b"},
+            "drop_columns": ["c"],
+            "target_encode": ["cat"],
+            "combine_train_test": True,
+        }
+        out_train, out_test = comp.apply_feature_config(
+            X_train, X_test, config, y_train=y_train)
+        assert "a_log" in out_train.columns
+        assert "a_x_b" in out_train.columns
+        assert "b_sq" in out_train.columns
+        assert "sum_ab" in out_train.columns
+        assert "cat_te" in out_train.columns
+        assert "c" not in out_train.columns
+        assert "a_log" in out_test.columns
+        assert "c" not in out_test.columns
+
+
+# ---------------------------------------------------------------------------
+# Combined train+test consistency (legacy — now tests the combined path)
 # ---------------------------------------------------------------------------
 
 class TestCombinedConsistency:
@@ -441,8 +553,8 @@ class TestCombinedConsistency:
             X_train, X_test, {"log_transform": ["a"]})
         assert out_train["a_log"].iloc[0] == pytest.approx(out_test["a_log"].iloc[0])
 
-    def test_aggregation_computed_on_combined(self, comp):
-        """Aggregations on combined data should be consistent."""
+    def test_aggregation_computed_independently(self, comp):
+        """With default (no combine), aggregations applied to each independently."""
         X_train = pd.DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]})
         X_test = pd.DataFrame({"a": [5.0], "b": [6.0]})
         out_train, out_test = comp.apply_feature_config(

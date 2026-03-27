@@ -78,7 +78,8 @@ You can include a "features" object to control feature engineering. Available tr
 ```
 
 The "features" object supports these keys:
-Note: All X-only transforms (log_transform, aggregations, interactions, polynomial, drop_columns, imputation) are computed on train+test combined for stable feature distributions. Only transforms that use the target variable (target encoding means, outlier_filter, row_filter) use training data only.
+Note: By default, X-only transforms (log_transform, aggregations, interactions, polynomial, drop_columns) are computed on train and test independently. Set combine_train_test: true to compute them on train+test combined for consistent feature distributions. Only transforms that use the target variable (target encoding means, outlier_filter, row_filter) use training data only.
+- combine_train_test: boolean (default false). When true, X-only transforms (log, aggregations, interactions, polynomial) are computed on train+test combined for consistent feature distributions. Useful when test set feature distributions differ significantly from training. Use sparingly — may hurt CV reliability.
 - log_transform: list of column names to apply log1p (creates new *_log columns)
 - interactions: list of [col1, col2] pairs to multiply (creates col1_x_col2 columns)
 - polynomial: list of column names to square (creates *_sq columns)

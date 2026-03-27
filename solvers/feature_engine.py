@@ -9,14 +9,64 @@ import pandas as pd
 from sklearn.impute import SimpleImputer, KNNImputer
 
 
+def _apply_x_transforms(df, feature_config, feature_space_fn):
+    """Apply pointwise X-only transforms in-place and return new column names."""
+    new_cols = []
+
+    # --- Aggregations via df.eval() ---
+    agg_config = feature_config.get("aggregations")
+    if agg_config:
+        if isinstance(agg_config, list):
+            space_aggs = (feature_space_fn() if feature_space_fn else {}).get(
+                "aggregations", {})
+            agg_dict = {name: space_aggs[name] for name in agg_config
+                        if name in space_aggs}
+        else:
+            agg_dict = agg_config
+        for name, expr in agg_dict.items():
+            try:
+                df[name] = df.eval(expr)
+                new_cols.append(name)
+            except Exception:
+                pass
+
+    # --- Log transforms ---
+    for col in feature_config.get("log_transform", []):
+        if col in df.columns and pd.api.types.is_numeric_dtype(df[col]):
+            name = f"{col}_log"
+            df[name] = np.log1p(df[col].clip(lower=0))
+            new_cols.append(name)
+
+    # --- Interactions ---
+    for pair in feature_config.get("interactions", []):
+        if (len(pair) == 2 and pair[0] in df.columns
+                and pair[1] in df.columns
+                and pd.api.types.is_numeric_dtype(df[pair[0]])
+                and pd.api.types.is_numeric_dtype(df[pair[1]])):
+            name = f"{pair[0]}_x_{pair[1]}"
+            df[name] = df[pair[0]] * df[pair[1]]
+            new_cols.append(name)
+
+    # --- Polynomial (squared) ---
+    for col in feature_config.get("polynomial", []):
+        if col in df.columns and pd.api.types.is_numeric_dtype(df[col]):
+            name = f"{col}_sq"
+            df[name] = df[col] ** 2
+            new_cols.append(name)
+
+    return new_cols
+
+
 def apply_feature_config(X_train, X_test, feature_config, *,
                          y_train=None, feature_space_fn=None):
     """Apply feature engineering from config.
 
-    X-only transforms (log, aggregations, interactions, polynomial, drop)
-    are computed on combined train+test data for consistent distributions.
-    Target encoding uses only train labels. Imputation is fitted on train,
-    applied to both. Outlier/row filters apply to train only.
+    When combine_train_test is True (via feature_config), X-only transforms
+    (log, aggregations, interactions, polynomial, drop) are computed on
+    combined train+test data for consistent distributions. When False
+    (the default), transforms are applied to train and test independently.
+    Target encoding always uses only train labels. Imputation is fitted on
+    train, applied to both. Outlier/row filters apply to train only.
 
     Args:
         X_train: DataFrame of training features.
@@ -71,67 +121,43 @@ def apply_feature_config(X_train, X_test, feature_config, *,
         except Exception:
             pass
 
-    # --- Combine train+test for X-only transforms ---
-    train_index = X_train.index
-    test_index = X_test.index
-    combined = pd.concat([X_train, X_test], axis=0, sort=False)
-    n_train = len(X_train)
+    # --- X-only transforms ---
+    combine = feature_config.get("combine_train_test", False)
     new_cols = []
 
-    # --- Aggregations via df.eval() ---
-    agg_config = feature_config.get("aggregations")
-    if agg_config:
-        # Support both dict {"Name": "expr"} and list ["Name"] formats.
-        # List format looks up expressions from feature_space_fn().
-        if isinstance(agg_config, list):
-            space_aggs = (feature_space_fn() if feature_space_fn else {}).get(
-                "aggregations", {})
-            agg_dict = {name: space_aggs[name] for name in agg_config
-                        if name in space_aggs}
-        else:
-            agg_dict = agg_config
-        for name, expr in agg_dict.items():
-            try:
-                combined[name] = combined.eval(expr)
-                new_cols.append(name)
-            except Exception:
-                pass  # skip expressions that fail
+    if combine:
+        # Combined path: concat, transform, split back
+        train_index = X_train.index
+        test_index = X_test.index
+        combined = pd.concat([X_train, X_test], axis=0, sort=False)
+        n_train = len(X_train)
 
-    # --- Log transforms ---
-    for col in feature_config.get("log_transform", []):
-        if col in combined.columns and pd.api.types.is_numeric_dtype(combined[col]):
-            name = f"{col}_log"
-            combined[name] = np.log1p(combined[col].clip(lower=0))
-            new_cols.append(name)
+        new_cols = _apply_x_transforms(combined, feature_config,
+                                       feature_space_fn)
 
-    # --- Interactions ---
-    for pair in feature_config.get("interactions", []):
-        if (len(pair) == 2 and pair[0] in combined.columns
-                and pair[1] in combined.columns
-                and pd.api.types.is_numeric_dtype(combined[pair[0]])
-                and pd.api.types.is_numeric_dtype(combined[pair[1]])):
-            name = f"{pair[0]}_x_{pair[1]}"
-            combined[name] = combined[pair[0]] * combined[pair[1]]
-            new_cols.append(name)
+        drop = [c for c in feature_config.get("drop_columns", [])
+                if c in combined.columns]
+        if drop:
+            combined = combined.drop(columns=drop)
 
-    # --- Polynomial (squared) ---
-    for col in feature_config.get("polynomial", []):
-        if col in combined.columns and pd.api.types.is_numeric_dtype(combined[col]):
-            name = f"{col}_sq"
-            combined[name] = combined[col] ** 2
-            new_cols.append(name)
+        X_train = combined.iloc[:n_train].copy()
+        X_train.index = train_index
+        X_test = combined.iloc[n_train:].copy()
+        X_test.index = test_index
+    else:
+        # Independent path: apply same pointwise transforms to each
+        new_cols = _apply_x_transforms(X_train, feature_config,
+                                       feature_space_fn)
+        _apply_x_transforms(X_test, feature_config, feature_space_fn)
 
-    # --- Drop columns ---
-    drop = [c for c in feature_config.get("drop_columns", [])
-            if c in combined.columns]
-    if drop:
-        combined = combined.drop(columns=drop)
-
-    # --- Split back and restore indices ---
-    X_train = combined.iloc[:n_train].copy()
-    X_train.index = train_index
-    X_test = combined.iloc[n_train:].copy()
-    X_test.index = test_index
+        drop = [c for c in feature_config.get("drop_columns", [])
+                if c in X_train.columns]
+        if drop:
+            X_train = X_train.drop(columns=drop)
+        drop_test = [c for c in feature_config.get("drop_columns", [])
+                     if c in X_test.columns]
+        if drop_test:
+            X_test = X_test.drop(columns=drop_test)
 
     # --- Target encoding (train labels only, train counts for smoothing) ---
     te_cols = feature_config.get("target_encode", [])
