@@ -4,9 +4,14 @@ apply_feature_config: applies imputation, filters, aggregations, transforms,
     target encoding, and column cleanup.
 apply_post_process: applies clip and expm1 post-processing to predictions.
 """
+import hashlib
+import warnings
+
 import numpy as np
 import pandas as pd
 from sklearn.impute import SimpleImputer, KNNImputer
+
+_TE_BASE_SEED = 42
 
 
 def _apply_x_transforms(df, feature_config, feature_space_fn):
@@ -59,6 +64,67 @@ def _apply_x_transforms(df, feature_config, feature_space_fn):
         merged = df
 
     return merged, list(pending.keys())
+
+
+def _apply_target_encoding(X_train, X_test, te_cols, y_train, te_smoothing):
+    """Apply smoothed leave-one-out target encoding.
+
+    Train rows get LOO-smoothed values with regularization noise.
+    Test rows get smoothed category means using train statistics only.
+
+    Returns (X_train, X_test, new_col_names).
+    """
+    y_aligned = y_train.loc[X_train.index]
+    global_mean = float(y_aligned.mean())
+    te_train_pending = {}
+    te_test_pending = {}
+    new_cols = []
+    noise_std = float(y_aligned.std()) * 0.05
+
+    for col in te_cols:
+        if col not in X_train.columns:
+            warnings.warn(
+                f"target_encode column '{col}' not found in training data, skipping")
+            continue
+        cat_sum = y_aligned.groupby(X_train[col]).sum()
+        cat_count_train = y_aligned.groupby(X_train[col]).count()
+        cat_mean = cat_sum / cat_count_train
+
+        te_name = f"{col}_te"
+        new_cols.append(te_name)
+
+        # Train: smoothed LOO (leave-one-out)
+        row_sum = X_train[col].map(cat_sum)
+        row_count = X_train[col].map(cat_count_train)
+        safe_denom = (row_count - 1).clip(lower=1)
+        loo_mean = (row_sum - y_aligned) / safe_denom
+        weight = (row_count - 1).clip(lower=0) / (
+            (row_count - 1).clip(lower=0) + te_smoothing)
+        te_values = weight * loo_mean + (1 - weight) * global_mean
+        # Per-column deterministic seed for order-invariant, independent noise
+        col_seed = int(hashlib.sha256(col.encode()).hexdigest(), 16) % (2**31)
+        col_rng = np.random.RandomState(_TE_BASE_SEED ^ col_seed)
+        te_values = te_values + col_rng.normal(0, noise_std, len(X_train))
+        te_train_pending[te_name] = te_values
+
+        # Test: smoothed category mean using train counts only
+        if len(X_test):
+            weight_test = cat_count_train / (cat_count_train
+                                             + te_smoothing)
+            smoothed = (weight_test * cat_mean
+                        + (1 - weight_test) * global_mean)
+            te_test_pending[te_name] = X_test[col].map(smoothed).fillna(
+                global_mean)
+
+    # Merge target-encoded columns via pd.concat to avoid fragmentation
+    if te_train_pending:
+        te_df = pd.DataFrame(te_train_pending, index=X_train.index)
+        X_train = pd.concat([X_train, te_df], axis=1)
+    if te_test_pending:
+        te_df = pd.DataFrame(te_test_pending, index=X_test.index)
+        X_test = pd.concat([X_test, te_df], axis=1)
+
+    return X_train, X_test, new_cols
 
 
 def apply_feature_config(X_train, X_test, feature_config, *,
@@ -168,51 +234,9 @@ def apply_feature_config(X_train, X_test, feature_config, *,
     te_cols = feature_config.get("target_encode", [])
     te_smoothing = feature_config.get("te_smoothing", 20)
     if te_cols and y_train is not None:
-        y_aligned = y_train.loc[X_train.index]
-        global_mean = float(y_aligned.mean())
-        te_train_pending = {}
-        te_test_pending = {}
-
-        for col in te_cols:
-            if col not in X_train.columns:
-                continue
-            cat_sum = y_aligned.groupby(X_train[col]).sum()
-            cat_count_train = y_aligned.groupby(X_train[col]).count()
-            cat_mean = cat_sum / cat_count_train
-
-            te_name = f"{col}_te"
-
-            # Train: smoothed LOO (leave-one-out)
-            row_sum = X_train[col].map(cat_sum)
-            row_count = X_train[col].map(cat_count_train)
-            safe_denom = (row_count - 1).clip(lower=1)
-            loo_mean = (row_sum - y_aligned) / safe_denom
-            weight = (row_count - 1).clip(lower=0) / (
-                (row_count - 1).clip(lower=0) + te_smoothing)
-            te_values = weight * loo_mean + (1 - weight) * global_mean
-            # Add regularization noise to prevent tree overfitting
-            noise_std = float(y_aligned.std()) * 0.05
-            rng = np.random.RandomState(42)
-            te_values = te_values + rng.normal(0, noise_std, len(X_train))
-            te_train_pending[te_name] = te_values
-            new_cols.append(te_name)
-
-            # Test: smoothed category mean using train counts only
-            if len(X_test):
-                weight_test = cat_count_train / (cat_count_train
-                                                 + te_smoothing)
-                smoothed = (weight_test * cat_mean
-                            + (1 - weight_test) * global_mean)
-                te_test_pending[te_name] = X_test[col].map(smoothed).fillna(
-                    global_mean)
-
-        # Merge target-encoded columns via pd.concat to avoid fragmentation
-        if te_train_pending:
-            te_df = pd.DataFrame(te_train_pending, index=X_train.index)
-            X_train = pd.concat([X_train, te_df], axis=1)
-        if te_test_pending:
-            te_df = pd.DataFrame(te_test_pending, index=X_test.index)
-            X_test = pd.concat([X_test, te_df], axis=1)
+        X_train, X_test, te_new = _apply_target_encoding(
+            X_train, X_test, te_cols, y_train, te_smoothing)
+        new_cols.extend(te_new)
 
     # Clean only engineered columns (preserve original NaN semantics)
     for col in new_cols:

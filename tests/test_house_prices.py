@@ -655,6 +655,66 @@ class TestTargetEncoding:
         global_mean = small_y.mean()  # 35.0
         assert out.loc[0, "cat_te"] == pytest.approx(global_mean)
 
+    def test_target_encode_warns_on_missing_column(self, comp, small_df, small_y, empty_df):
+        """Requesting TE on a missing column warns and skips."""
+        import warnings
+        config = {"target_encode": ["nonexistent_col"]}
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            out, _ = comp.apply_feature_config(
+                small_df, empty_df, config, y_train=small_y)
+        assert "nonexistent_col_te" not in out.columns
+        assert list(out.columns) == list(small_df.columns)
+        assert any("nonexistent_col" in str(warning.message) for warning in w)
+
+    def test_target_encode_empty_test(self, comp, small_df, small_y):
+        """TE with an empty test DataFrame should not error."""
+        empty_df = small_df.iloc[:0].copy()
+        config = {"target_encode": ["cat"]}
+        out_train, out_test = comp.apply_feature_config(
+            small_df, empty_df, config, y_train=small_y)
+        assert "cat_te" in out_train.columns
+        assert len(out_test) == 0
+
+    def test_target_encode_multiple_columns(self, comp):
+        """TE on multiple categorical columns at once with independent noise."""
+        df = pd.DataFrame({
+            "cat_a": ["X", "X", "Y", "Y"],
+            "cat_b": ["P", "Q", "P", "Q"],
+            "num": [1, 2, 3, 4],
+        })
+        y = pd.Series([10.0, 20.0, 30.0, 40.0])
+        empty = df.iloc[:0].copy()
+        config = {"target_encode": ["cat_a", "cat_b"]}
+        out, _ = comp.apply_feature_config(df, empty, config, y_train=y)
+        assert "cat_a_te" in out.columns
+        assert "cat_b_te" in out.columns
+        assert not out["cat_a_te"].isna().any()
+        assert not out["cat_b_te"].isna().any()
+
+    def test_target_encode_noise_independent_across_columns(self, comp):
+        """Noise per TE column is independent and order-invariant."""
+        # Use identical categories so LOO base values match — any difference
+        # between cat_a_te and cat_b_te is purely from noise.
+        df = pd.DataFrame({
+            "cat_a": ["X", "X", "X", "X"] * 5,
+            "cat_b": ["X", "X", "X", "X"] * 5,
+            "num": range(20),
+        })
+        y = pd.Series(np.random.RandomState(0).normal(100, 10, 20))
+        empty = df.iloc[:0].copy()
+
+        config_ab = {"target_encode": ["cat_a", "cat_b"]}
+        out_ab, _ = comp.apply_feature_config(df.copy(), empty, config_ab, y_train=y)
+        # Noise must differ across columns
+        assert not np.allclose(out_ab["cat_a_te"].values, out_ab["cat_b_te"].values)
+
+        # Reversed column order must produce identical results (order-invariant)
+        config_ba = {"target_encode": ["cat_b", "cat_a"]}
+        out_ba, _ = comp.apply_feature_config(df.copy(), empty, config_ba, y_train=y)
+        np.testing.assert_array_equal(out_ab["cat_a_te"].values, out_ba["cat_a_te"].values)
+        np.testing.assert_array_equal(out_ab["cat_b_te"].values, out_ba["cat_b_te"].values)
+
 
 class TestAggregationsEval:
     def test_eval_expressions_compute_correctly(self, comp):
