@@ -10,10 +10,10 @@ from sklearn.impute import SimpleImputer, KNNImputer
 
 
 def _apply_x_transforms(df, feature_config, feature_space_fn):
-    """Apply pointwise X-only transforms in-place and return new column names.
+    """Compute pointwise X-only transforms and return (merged_df, new_col_names).
 
-    Collects all new columns into a dict and assigns them in one batch
-    via pd.concat to avoid DataFrame fragmentation warnings.
+    Returns a defragmented DataFrame with new columns appended via pd.concat
+    to avoid PerformanceWarning on already-fragmented frames.
     """
     pending = {}
 
@@ -51,12 +51,14 @@ def _apply_x_transforms(df, feature_config, feature_space_fn):
         if col in df.columns and pd.api.types.is_numeric_dtype(df[col]):
             pending[f"{col}_sq"] = df[col] ** 2
 
-    # Batch-assign all new columns at once to avoid fragmentation
+    # Merge via pd.concat to produce a defragmented frame
     if pending:
         new_df = pd.DataFrame(pending, index=df.index)
-        df[list(pending.keys())] = new_df
+        merged = pd.concat([df, new_df], axis=1)
+    else:
+        merged = df
 
-    return list(pending.keys())
+    return merged, list(pending.keys())
 
 
 def apply_feature_config(X_train, X_test, feature_config, *,
@@ -134,8 +136,8 @@ def apply_feature_config(X_train, X_test, feature_config, *,
         combined = pd.concat([X_train, X_test], axis=0, sort=False)
         n_train = len(X_train)
 
-        new_cols = _apply_x_transforms(combined, feature_config,
-                                       feature_space_fn)
+        combined, new_cols = _apply_x_transforms(combined, feature_config,
+                                                 feature_space_fn)
 
         drop = [c for c in feature_config.get("drop_columns", [])
                 if c in combined.columns]
@@ -148,9 +150,10 @@ def apply_feature_config(X_train, X_test, feature_config, *,
         X_test.index = test_index
     else:
         # Independent path: apply same pointwise transforms to each
-        new_cols = _apply_x_transforms(X_train, feature_config,
-                                       feature_space_fn)
-        _apply_x_transforms(X_test, feature_config, feature_space_fn)
+        X_train, new_cols = _apply_x_transforms(X_train, feature_config,
+                                                feature_space_fn)
+        X_test, _ = _apply_x_transforms(X_test, feature_config,
+                                        feature_space_fn)
 
         drop = [c for c in feature_config.get("drop_columns", [])
                 if c in X_train.columns]
@@ -203,13 +206,13 @@ def apply_feature_config(X_train, X_test, feature_config, *,
                 te_test_pending[te_name] = X_test[col].map(smoothed).fillna(
                     global_mean)
 
-        # Batch-assign target-encoded columns
+        # Merge target-encoded columns via pd.concat to avoid fragmentation
         if te_train_pending:
             te_df = pd.DataFrame(te_train_pending, index=X_train.index)
-            X_train[list(te_train_pending.keys())] = te_df
+            X_train = pd.concat([X_train, te_df], axis=1)
         if te_test_pending:
             te_df = pd.DataFrame(te_test_pending, index=X_test.index)
-            X_test[list(te_test_pending.keys())] = te_df
+            X_test = pd.concat([X_test, te_df], axis=1)
 
     # Clean only engineered columns (preserve original NaN semantics)
     for col in new_cols:
