@@ -171,13 +171,13 @@ class PromptBuilder
           best_cv_exp.id != best_lb_exp.id &&
           (lb_of_best_cv - best_lb_exp.kaggle_public_score).abs
 
-    if gap && gap > 0.004
+    if gap && gap > 0.05 * best_cv_exp.results["cv_score"]
       best_cv_score = best_cv_exp.results["cv_score"].round(5)
       <<~WARNING
-        \u26A0\uFE0F CV\u2192LB GAP DETECTED (>0.004):
+        \u26A0\uFE0F CV\u2192LB GAP DETECTED (>5% of CV score):
         - Best CV experiment (##{summary.best_cv_number}, CV #{best_cv_score}) scored #{lb_of_best_cv.round(5)} on LB
         - Best LB experiment (##{summary.best_lb_number}) scored #{best_lb_exp.kaggle_public_score.round(5)} on LB
-        - Gap: #{gap.round(5)}
+        - Gap: #{gap.round(5)} (#{(gap / best_cv_score * 100).round(1)}% of CV score)
 
         The most common cause is feature engineering that leaks or overfits.
         Before changing models, try an experiment that removes recently added
@@ -188,7 +188,7 @@ class PromptBuilder
         - DO NOT use feature engineering techniques from the best CV experiments that are absent from the best LB experiments
         - EXPLOIT only around the best LB config (shown above as best experiment)
         - DO NOT treat CV improvement as progress \u2014 only LB improvement counts
-        - Gap resolves when best CV and best LB experiments are the same or within 0.002 of each other on LB
+        - Gap resolves when best CV and best LB experiments are the same or within 2% of each other on LB
       WARNING
     else
       ""
