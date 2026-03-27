@@ -35,8 +35,10 @@ def _apply_x_transforms(df, feature_config, feature_space_fn):
         for name, expr in agg_dict.items():
             try:
                 pending[name] = df.eval(expr)
-            except Exception:
-                pass
+            except Exception as e:
+                warnings.warn(
+                    f"aggregation '{name}' failed: {e}")
+
 
     # --- Log transforms ---
     for col in feature_config.get("log_transform", []):
