@@ -880,6 +880,32 @@ class TestRowFilterEdgeCases:
         with pytest.raises(ValueError, match="All training rows removed"):
             comp.apply_feature_config(df, empty, config, y_train=y)
 
+    def test_string_filter_on_encoded_column_raises(self, comp):
+        """row_filter with string comparison on ordinally-encoded (numeric)
+        column matches nothing and should raise, not silently empty the set."""
+        df = pd.DataFrame({"SaleCondition": [0.0, 1.0, 2.0], "x": [1, 2, 3]})
+        empty = df.iloc[:0].copy()
+        config = {"row_filter": "SaleCondition == 'Normal'"}
+        with pytest.raises(ValueError, match="All training rows removed"):
+            comp.apply_feature_config(df, empty, config)
+
+    def test_combined_filters_removing_all_rows_raises(self, comp):
+        """Outlier + row filter that together empty the set should raise."""
+        df = pd.DataFrame({"x": [1, 2, 10], "cat": [0, 0, 1]})
+        empty = df.iloc[:0].copy()
+        y = pd.Series([5.0, 6.0, 50.0])
+        config = {"outlier_filter": "_target < 10", "row_filter": "cat == 1"}
+        with pytest.raises(ValueError, match="All training rows removed"):
+            comp.apply_feature_config(df, empty, config, y_train=y)
+
+    def test_error_message_includes_filter_expressions(self, comp):
+        """The ValueError message should name the active filters for debugging."""
+        df = pd.DataFrame({"x": [1, 2, 3]})
+        empty = df.iloc[:0].copy()
+        config = {"row_filter": "x > 100"}
+        with pytest.raises(ValueError, match="row_filter="):
+            comp.apply_feature_config(df, empty, config)
+
 
 class TestAggregationsEdgeCases:
     def test_backtick_column_names(self, comp):
@@ -1012,6 +1038,19 @@ class TestE2EPipeline:
             }
         })
         assert 0.05 < result["cv_score"] < 0.5
+
+    def test_e2e_stacking_with_bad_row_filter_raises(self, comp, monkeypatch):
+        """Stacking with a string row_filter on ordinally-encoded column
+        should raise ValueError, not crash inside LightGBM."""
+        monkeypatch.setattr("solvers.solve.get_competition", lambda slug: comp)
+        with pytest.raises(ValueError, match="All training rows removed"):
+            train(comp.slug, {
+                "model": "stacking",
+                "n_folds": 2,
+                "base_models": [{"model": "ridge"}],
+                "meta_model": {"model": "ridge"},
+                "features": {"row_filter": "Neighborhood == 'NAmes'"},
+            })
 
     def test_e2e_submission_with_features(self, comp, monkeypatch, tmp_path):
         monkeypatch.setattr("solvers.solve.get_competition", lambda slug: comp)
