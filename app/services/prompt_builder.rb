@@ -40,6 +40,7 @@ class PromptBuilder
       "best_score" => best_score,
       "best_config" => best_exp ? JSON.pretty_generate(best_exp.config) : "None yet",
       "experiment_count" => summary.experiments_count.to_s,
+      "experiment_count_since_improvement" => summary.no_improvement_for.to_s,
       "competition_name" => competition.name,
       "metric" => competition.metric,
       "metric_direction" => metric_direction,
@@ -54,7 +55,12 @@ class PromptBuilder
       "cv_lb_warning" => cv_lb_warning,
       "submissions_remaining" => submissions_remaining.to_s,
       "max_n_folds" => limits.fetch("max_n_folds", 5).to_s,
-      "max_iterations" => limits.fetch("max_iterations", 1000).to_s
+      "max_iterations" => limits.fetch("max_iterations", 1000).to_s,
+      "feature_importance_top10" => feature_importance_top10_text,
+      "feature_importance_bottom10" => feature_importance_bottom10_text,
+      "model_correlation_matrix" => model_correlation_matrix_text,
+      "target_description" => target_description_text,
+      "feature_dictionary" => feature_dictionary_text
     }
   end
 
@@ -155,8 +161,10 @@ class PromptBuilder
 
   def stuck_warning(best_score)
     stale = summary.no_improvement_for
-    if stale >= 5
-      "\u26A0\uFE0F You have run #{stale} experiments without improvement. You MUST try something fundamentally different \u2014 stacking, a completely different feature set, or a model type not yet tried."
+    if stale >= 10
+      "URGENT: PLATEAU DETECTED. You have run #{stale} experiments without a win. You are now in RESET mode. Your primary goal is to simplify the feature set and increase model diversity. Do not tweak parameters."
+    elsif stale >= 5
+      "Note: Recent experiments haven't improved. Consider wider exploration."
     else
       "The best experiment so far scored #{best_score}. Build on it \u2014 explore nearby configs, tune hyperparameters, or add feature engineering variations."
     end
@@ -204,5 +212,25 @@ class PromptBuilder
     else
       ""
     end
+  end
+
+  def feature_importance_top10_text
+    "(Not yet implemented in backend)"
+  end
+
+  def feature_importance_bottom10_text
+    "(Not yet implemented in backend)"
+  end
+
+  def model_correlation_matrix_text
+    "(Not yet implemented in backend)"
+  end
+
+  def target_description_text
+    "The _target is the variable to predict."
+  end
+
+  def feature_dictionary_text
+    "(Not yet implemented in backend)"
   end
 end

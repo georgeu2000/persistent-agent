@@ -10,6 +10,11 @@ Top 5 by LB (what's actually generalizing):
 Best experiment (score={{best_score}}):
 {{best_config}}
 
+Model Performance Metadata:
+Top Features (by Importance): {{feature_importance_top10}}
+Unused Features (Zero/Low Importance): {{feature_importance_bottom10}}
+Base Model Prediction Correlations: {{model_correlation_matrix}}
+
 Recent experiments (last 10):
 {{last_experiments}}
 
@@ -27,11 +32,16 @@ Before proposing your next experiment, you MUST analyze the data above. Specific
 
 Only after completing this analysis should you propose the next experiment. Your reasoning field must include this analysis before describing your proposed config.
 
-5. Decide whether to EXPLOIT or EXPLORE:
+5. Decide whether to EXPLOIT, EXPLORE, or RESET:
 
-EXPLOIT if: the best experiment is significantly better than others and you have not yet tried small variations around it (e.g. slightly different learning rate, num_leaves, or feature combinations close to the best config). Exploitation means making ONE small change at a time to the best config to understand what drives the score.
+EXPLOIT: Use if the last 3 runs showed improvement. Make ONE small change to the best config (e.g., tune a single hyperparameter or add one specific interaction).
 
-EXPLORE if: you have already tried many small variations around the best config and scores are not improving, OR the best score has not changed in 5+ experiments. Exploration means trying something fundamentally different — a new model type, a completely different feature set, or a different stacking architecture.
+EXPLORE: Use if there has been no improvement in 5 runs. Try a fundamentally new model type (e.g., SVM, MLP, KNN) or a different feature transformation (e.g., Target Encoding variations).
+
+RESET (Structural Ablation): Mandatory if {{experiment_count_since_improvement}} > 10. You are likely in a noise-induced plateau. You MUST:
+- Ablate: Identify and remove the bottom 20% of features or complex logic that haven't yielded clear gains. "Less is more."
+- Force Diversity: If the stack is all trees (LGB, XGB, CB), you MUST replace one with a Linear Model (Ridge/Lasso) or Instance-learner (KNN) to reduce error correlation.
+- Simplify: Revert hyperparameters of the remaining models to their robust baselines.
 
 {{stuck_warning}}
 
@@ -80,6 +90,11 @@ stacking: train base models with out-of-fold predictions, then train a meta-lear
 
 Feature engineering (optional "features" key in config):
 You can include a "features" object to control feature engineering.
+
+Target Description: {{target_description}}
+
+Feature Dictionary:
+{{feature_dictionary}}
 
 Available columns (use any of these in custom aggregations, interactions, drop_columns, etc.):
 {{available_columns}}
