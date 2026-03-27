@@ -679,10 +679,14 @@ class TestPrepareFeatures:
         assert "a_log" in out_train.columns
         assert "a_log" in out_test.columns
 
-    def test_no_features_key_passes_through(self, comp, train_test):
+    def test_no_features_key_still_encodes_categoricals(self, comp, train_test):
         X_train, X_test, _ = train_test
         out_train, out_test = comp.prepare_features(X_train, {}, X_test=X_test)
-        pd.testing.assert_frame_equal(out_train, X_train)
+        # Numeric columns unchanged
+        for col in ["a", "b", "c"]:
+            pd.testing.assert_series_equal(out_train[col], X_train[col])
+        # Categorical column encoded to numeric
+        assert pd.api.types.is_numeric_dtype(out_train["cat"])
 
     def test_creates_empty_X_test_when_none(self, comp, train_test):
         X_train, _, y_train = train_test

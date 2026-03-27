@@ -3,6 +3,7 @@ from abc import ABC, abstractmethod
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import KFold
+from sklearn.preprocessing import OrdinalEncoder
 
 from solvers.feature_engine import (
     apply_feature_config as _apply_fc,
@@ -110,14 +111,36 @@ class CompetitionBase(ABC):
         return _apply_fc(X_train, X_test, feature_config, y_train=y_train,
                          feature_space_fn=self.feature_space)
 
+    def encode_categoricals(self, X_train, X_test):
+        """Detect and ordinal-encode categorical columns.
+
+        Fit on X_train, transform both. NaN is filled with '__MISSING__'
+        before encoding. Unknown categories in X_test get -1.
+        """
+        cat_cols = [c for c in X_train.columns
+                    if not pd.api.types.is_numeric_dtype(X_train[c])]
+        if not cat_cols:
+            return X_train, X_test
+        X_train = X_train.copy()
+        X_test = X_test.copy()
+        X_train[cat_cols] = X_train[cat_cols].fillna("__MISSING__")
+        encoder = OrdinalEncoder(handle_unknown="use_encoded_value",
+                                 unknown_value=-1)
+        X_train[cat_cols] = encoder.fit_transform(X_train[cat_cols])
+        if len(X_test):
+            X_test[cat_cols] = X_test[cat_cols].fillna("__MISSING__")
+            X_test[cat_cols] = encoder.transform(X_test[cat_cols])
+        return X_train, X_test
+
     def prepare_features(self, X_train, config=None, *, X_test=None,
                          y_train=None):
-        """Apply feature engineering then strip metadata. Override if needed."""
+        """Apply feature engineering then encode categoricals. Override if needed."""
         if X_test is None:
             X_test = X_train.iloc[:0].copy()
         if config and "features" in config:
             X_train, X_test = self.apply_feature_config(
                 X_train, X_test, config["features"], y_train=y_train)
+        X_train, X_test = self.encode_categoricals(X_train, X_test)
         return X_train, X_test
 
     def apply_post_process(self, preds, feature_config):

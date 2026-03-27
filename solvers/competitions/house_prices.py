@@ -3,7 +3,6 @@ import os
 import numpy as np
 import pandas as pd
 from sklearn.metrics import mean_squared_error
-from sklearn.preprocessing import OrdinalEncoder
 
 from .base import CompetitionBase, register_competition
 
@@ -84,14 +83,6 @@ class HousePricesCompetition(CompetitionBase):
 
         drop_cols = ["Id", "SalePrice"]
         features = [c for c in train_df.columns if c not in drop_cols]
-
-        cat_cols = [col for col in features if not pd.api.types.is_numeric_dtype(train_df[col])]
-        if cat_cols:
-            train_df[cat_cols] = train_df[cat_cols].fillna("__MISSING__")
-            test_df[cat_cols] = test_df[cat_cols].fillna("__MISSING__")
-            encoder = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
-            train_df[cat_cols] = encoder.fit_transform(train_df[cat_cols])
-            test_df[cat_cols] = encoder.transform(test_df[cat_cols])
 
         X_train = train_df[features]
         test_ids = test_df["Id"]

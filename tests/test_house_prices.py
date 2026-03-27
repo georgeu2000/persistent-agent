@@ -533,11 +533,25 @@ class TestLoadData:
         expected = np.log1p(raw_train["SalePrice"])
         np.testing.assert_allclose(y_train.values, expected.values, rtol=1e-10)
 
-    def test_categoricals_encoded(self, comp):
+    def test_categoricals_present_in_raw_data(self, comp):
+        """load_data returns raw data; categoricals are encoded later in
+        prepare_features."""
         X_train, _, _, _ = comp.load_data()
+        cat_cols = [c for c in X_train.columns
+                    if not pd.api.types.is_numeric_dtype(X_train[c])]
+        assert len(cat_cols) > 0, "Expected raw categorical columns from load_data"
+
+    def test_categoricals_encoded_after_prepare(self, comp):
+        """prepare_features must encode all categoricals to numeric."""
+        X_train, y, X_test, _ = comp.load_data()
+        X_train, X_test = comp.prepare_features(X_train, {}, X_test=X_test,
+                                                 y_train=y)
         for col in X_train.columns:
             assert pd.api.types.is_numeric_dtype(X_train[col]), \
-                f"{col} is not numeric"
+                f"{col} is not numeric after prepare_features"
+        for col in X_test.columns:
+            assert pd.api.types.is_numeric_dtype(X_test[col]), \
+                f"{col} is not numeric in test after prepare_features"
 
 
 # ---------------------------------------------------------------------------
@@ -1039,18 +1053,27 @@ class TestE2EPipeline:
         })
         assert 0.05 < result["cv_score"] < 0.5
 
-    def test_e2e_stacking_with_bad_row_filter_raises(self, comp, monkeypatch):
-        """Stacking with a string row_filter on ordinally-encoded column
-        should raise ValueError, not crash inside LightGBM."""
+    def test_e2e_string_row_filter_on_categorical(self, comp, monkeypatch):
+        """String row_filter on a categorical column should work through
+        the full pipeline — encoding must happen after filters."""
         monkeypatch.setattr("solvers.solve.get_competition", lambda slug: comp)
-        with pytest.raises(ValueError, match="All training rows removed"):
-            train(comp.slug, {
-                "model": "stacking",
-                "n_folds": 2,
-                "base_models": [{"model": "ridge"}],
-                "meta_model": {"model": "ridge"},
-                "features": {"row_filter": "Neighborhood == 'NAmes'"},
-            })
+        result = train(comp.slug, {
+            "model": "ridge", "n_folds": 2,
+            "features": {"row_filter": "Neighborhood == 'NAmes'"},
+        })
+        assert 0.05 < result["cv_score"] < 1.0
+
+    def test_e2e_stacking_with_string_row_filter(self, comp, monkeypatch):
+        """Stacking with a string row_filter on categorical column should work."""
+        monkeypatch.setattr("solvers.solve.get_competition", lambda slug: comp)
+        result = train(comp.slug, {
+            "model": "stacking",
+            "n_folds": 2,
+            "base_models": [{"model": "ridge"}],
+            "meta_model": {"model": "ridge"},
+            "features": {"row_filter": "Neighborhood == 'NAmes'"},
+        })
+        assert 0.05 < result["cv_score"] < 1.0
 
     def test_e2e_submission_with_features(self, comp, monkeypatch, tmp_path):
         monkeypatch.setattr("solvers.solve.get_competition", lambda slug: comp)

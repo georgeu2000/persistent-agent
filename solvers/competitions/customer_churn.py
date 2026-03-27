@@ -4,7 +4,6 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import StratifiedKFold
-from sklearn.preprocessing import OrdinalEncoder
 
 from .base import CompetitionBase, register_competition
 
@@ -42,12 +41,6 @@ class CustomerChurnCompetition(CompetitionBase):
 
         drop_cols = ["id", "Churn"]
         features = [c for c in train_df.columns if c not in drop_cols]
-
-        cat_cols = [col for col in features if not pd.api.types.is_numeric_dtype(train_df[col])]
-        if cat_cols:
-            encoder = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
-            train_df[cat_cols] = encoder.fit_transform(train_df[cat_cols].astype(str))
-            test_df[cat_cols] = encoder.transform(test_df[cat_cols].astype(str))
 
         X_train = train_df[features]
         test_ids = test_df["id"]

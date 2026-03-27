@@ -92,11 +92,20 @@ class TestLoadData:
         assert not X_train["TotalCharges"].isna().any()
         assert not X_test["TotalCharges"].isna().any()
 
-    def test_categoricals_are_encoded(self, comp):
+    def test_categoricals_present_in_raw_data(self, comp):
+        """load_data returns raw data; categoricals are encoded in prepare_features."""
         X_train, _, _, _ = comp.load_data()
+        cat_cols = [c for c in X_train.columns
+                    if not pd.api.types.is_numeric_dtype(X_train[c])]
+        assert len(cat_cols) > 0, "Expected raw categorical columns from load_data"
+
+    def test_categoricals_encoded_after_prepare(self, comp):
+        X_train, y, X_test, _ = comp.load_data()
+        X_train, X_test = comp.prepare_features(X_train, {}, X_test=X_test,
+                                                 y_train=y)
         for col in X_train.columns:
             assert pd.api.types.is_numeric_dtype(X_train[col]), \
-                f"Column {col} is not numeric after preprocessing"
+                f"Column {col} is not numeric after prepare_features"
 
     def test_test_ids_preserved(self, comp):
         _, _, _, test_ids = comp.load_data()
