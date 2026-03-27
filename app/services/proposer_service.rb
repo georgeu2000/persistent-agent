@@ -28,7 +28,9 @@ class ProposerService
       submissions: submissions
     ).build
 
-    puts "[Proposer] Sent prompt with length #{prompt.length}"
+    size = prompt.bytesize
+    label = size >= 1024 ? "#{(size / 1024.0).round(1)} KB" : "#{size} B"
+    puts "[Proposer] Sent prompt (#{label})"
 
     config, reasoning, summary = invoke_llm(prompt)
     @logger.info("[Proposer] Proposed #{format_model(config)}")
