@@ -95,6 +95,34 @@ RSpec.describe ProposerService do
     end
   end
 
+  describe "submit flag" do
+    context "when LLM includes submit: true" do
+      let(:llm_response) do
+        '{"reasoning": "need LB validation", "summary": "test submit", "model": "ridge", "submit": true}'
+      end
+
+      it "sets submit_requested on the experiment" do
+        subject.call
+        exp = competition.experiments.last
+        expect(exp.submit_requested).to be true
+      end
+
+      it "strips submit from the config" do
+        subject.call
+        exp = competition.experiments.last
+        expect(exp.config).not_to have_key("submit")
+      end
+    end
+
+    context "when LLM does not include submit" do
+      it "defaults submit_requested to false" do
+        subject.call
+        exp = competition.experiments.last
+        expect(exp.submit_requested).to be false
+      end
+    end
+  end
+
   describe "error handling" do
     it "raises ProposerService::Error when higher_is_better is nil" do
       competition.update_attribute(:higher_is_better, nil)

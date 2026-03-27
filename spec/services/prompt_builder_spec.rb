@@ -218,6 +218,43 @@ RSpec.describe PromptBuilder do
       end
     end
 
+    context "submissions remaining" do
+      it "shows 5 when no submissions today" do
+        prompt = subject.build
+        expect(prompt).to include("Kaggle submissions remaining today: 5")
+      end
+
+      it "decrements for submissions today (UTC)" do
+        create_experiment(
+          results: { "cv_score" => 0.10 }, summary: "sub1",
+          submitted_at: Time.now.utc, created_at: 2.hours.ago
+        )
+        create_experiment(
+          results: { "cv_score" => 0.11 }, summary: "sub2",
+          submitted_at: Time.now.utc, created_at: 1.hour.ago
+        )
+        prompt = subject.build
+        expect(prompt).to include("Kaggle submissions remaining today: 3")
+      end
+
+      it "does not count submissions from yesterday" do
+        create_experiment(
+          results: { "cv_score" => 0.10 }, summary: "old",
+          submitted_at: 1.day.ago.utc, created_at: 2.days.ago
+        )
+        prompt = subject.build
+        expect(prompt).to include("Kaggle submissions remaining today: 5")
+      end
+    end
+
+    context "submit field in prompt" do
+      it "includes submit instruction text" do
+        prompt = subject.build
+        expect(prompt).to include('"submit": true')
+        expect(prompt).to include("LB validation")
+      end
+    end
+
     context "higher is better" do
       let(:competition) do
         KaggleCompetition.create!(
