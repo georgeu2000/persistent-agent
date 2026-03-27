@@ -1,4 +1,4 @@
-# Usage: rake prompt[house-prices-advanced-regression-techniques]
+# Usage: rake "prompt[house-prices-advanced-regression-techniques]"
 desc "Print the proposer prompt for a competition"
 task :prompt, [ :slug ] => :environment do |_t, args|
   slug = args[:slug] || abort("Usage: rake prompt[<slug>]")
