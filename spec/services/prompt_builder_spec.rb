@@ -143,6 +143,20 @@ RSpec.describe PromptBuilder do
         expect(prompt).to include("MANDATORY RULES")
       end
 
+      it "does not trigger when no LB submissions exist" do
+        create_experiment(
+          results: { "cv_score" => 0.10 }, summary: "cv only",
+          created_at: 2.hours.ago
+        )
+        create_experiment(
+          results: { "cv_score" => 0.12 }, summary: "cv only 2",
+          created_at: 1.hour.ago
+        )
+
+        prompt = subject.build
+        expect(prompt).not_to include("DIVERGING")
+      end
+
       it "does not trigger when best CV and LB are the same experiment" do
         create_experiment(
           results: { "cv_score" => 0.10 }, summary: "overall best",
