@@ -563,6 +563,55 @@ class TestCombinedConsistency:
 
 
 # ---------------------------------------------------------------------------
+# No DataFrame fragmentation warnings
+# ---------------------------------------------------------------------------
+
+class TestNoFragmentationWarning:
+    def test_many_transforms_no_warning(self, comp):
+        """Many column additions should not trigger PerformanceWarning."""
+        import warnings
+        cols = {f"c{i}": np.random.rand(50) for i in range(30)}
+        X_train = pd.DataFrame(cols)
+        X_test = pd.DataFrame({k: v[:10] for k, v in cols.items()})
+        y_train = pd.Series(np.random.rand(50))
+        num_cols = list(cols.keys())
+        config = {
+            "log_transform": num_cols[:10],
+            "polynomial": num_cols[10:20],
+            "interactions": [[num_cols[i], num_cols[i + 1]]
+                             for i in range(20, 29)],
+            "target_encode": [],  # no categoricals here
+        }
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", category=pd.errors.PerformanceWarning)
+            out_train, out_test = comp.apply_feature_config(
+                X_train, X_test, config, y_train=y_train)
+        # Verify columns were actually created
+        assert f"c0_log" in out_train.columns
+        assert f"c10_sq" in out_train.columns
+        assert f"c20_x_c21" in out_train.columns
+
+    def test_many_target_encodes_no_warning(self, comp):
+        """Many target-encoded columns should not trigger PerformanceWarning."""
+        import warnings
+        data = {f"cat{i}": np.random.choice(["a", "b", "c"], 50)
+                for i in range(20)}
+        data["num"] = np.random.rand(50)
+        X_train = pd.DataFrame(data)
+        X_test = pd.DataFrame({k: v[:10] for k, v in data.items()})
+        y_train = pd.Series(np.random.rand(50))
+        config = {
+            "target_encode": [f"cat{i}" for i in range(20)],
+        }
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", category=pd.errors.PerformanceWarning)
+            out_train, out_test = comp.apply_feature_config(
+                X_train, X_test, config, y_train=y_train)
+        assert "cat0_te" in out_train.columns
+        assert "cat19_te" in out_train.columns
+
+
+# ---------------------------------------------------------------------------
 # New column cleanup (inf/nan → 0.0)
 # ---------------------------------------------------------------------------
 

@@ -10,8 +10,12 @@ from sklearn.impute import SimpleImputer, KNNImputer
 
 
 def _apply_x_transforms(df, feature_config, feature_space_fn):
-    """Apply pointwise X-only transforms in-place and return new column names."""
-    new_cols = []
+    """Apply pointwise X-only transforms in-place and return new column names.
+
+    Collects all new columns into a dict and assigns them in one batch
+    via pd.concat to avoid DataFrame fragmentation warnings.
+    """
+    pending = {}
 
     # --- Aggregations via df.eval() ---
     agg_config = feature_config.get("aggregations")
@@ -25,17 +29,14 @@ def _apply_x_transforms(df, feature_config, feature_space_fn):
             agg_dict = agg_config
         for name, expr in agg_dict.items():
             try:
-                df[name] = df.eval(expr)
-                new_cols.append(name)
+                pending[name] = df.eval(expr)
             except Exception:
                 pass
 
     # --- Log transforms ---
     for col in feature_config.get("log_transform", []):
         if col in df.columns and pd.api.types.is_numeric_dtype(df[col]):
-            name = f"{col}_log"
-            df[name] = np.log1p(df[col].clip(lower=0))
-            new_cols.append(name)
+            pending[f"{col}_log"] = np.log1p(df[col].clip(lower=0))
 
     # --- Interactions ---
     for pair in feature_config.get("interactions", []):
@@ -43,18 +44,19 @@ def _apply_x_transforms(df, feature_config, feature_space_fn):
                 and pair[1] in df.columns
                 and pd.api.types.is_numeric_dtype(df[pair[0]])
                 and pd.api.types.is_numeric_dtype(df[pair[1]])):
-            name = f"{pair[0]}_x_{pair[1]}"
-            df[name] = df[pair[0]] * df[pair[1]]
-            new_cols.append(name)
+            pending[f"{pair[0]}_x_{pair[1]}"] = df[pair[0]] * df[pair[1]]
 
     # --- Polynomial (squared) ---
     for col in feature_config.get("polynomial", []):
         if col in df.columns and pd.api.types.is_numeric_dtype(df[col]):
-            name = f"{col}_sq"
-            df[name] = df[col] ** 2
-            new_cols.append(name)
+            pending[f"{col}_sq"] = df[col] ** 2
 
-    return new_cols
+    # Batch-assign all new columns at once to avoid fragmentation
+    if pending:
+        new_df = pd.DataFrame(pending, index=df.index)
+        df[list(pending.keys())] = new_df
+
+    return list(pending.keys())
 
 
 def apply_feature_config(X_train, X_test, feature_config, *,
@@ -165,6 +167,8 @@ def apply_feature_config(X_train, X_test, feature_config, *,
     if te_cols and y_train is not None:
         y_aligned = y_train.loc[X_train.index]
         global_mean = float(y_aligned.mean())
+        te_train_pending = {}
+        te_test_pending = {}
 
         for col in te_cols:
             if col not in X_train.columns:
@@ -182,11 +186,12 @@ def apply_feature_config(X_train, X_test, feature_config, *,
             loo_mean = (row_sum - y_aligned) / safe_denom
             weight = (row_count - 1).clip(lower=0) / (
                 (row_count - 1).clip(lower=0) + te_smoothing)
-            X_train[te_name] = weight * loo_mean + (1 - weight) * global_mean
+            te_values = weight * loo_mean + (1 - weight) * global_mean
             # Add regularization noise to prevent tree overfitting
             noise_std = float(y_aligned.std()) * 0.05
             rng = np.random.RandomState(42)
-            X_train[te_name] += rng.normal(0, noise_std, len(X_train))
+            te_values = te_values + rng.normal(0, noise_std, len(X_train))
+            te_train_pending[te_name] = te_values
             new_cols.append(te_name)
 
             # Test: smoothed category mean using train counts only
@@ -195,8 +200,16 @@ def apply_feature_config(X_train, X_test, feature_config, *,
                                                  + te_smoothing)
                 smoothed = (weight_test * cat_mean
                             + (1 - weight_test) * global_mean)
-                X_test[te_name] = X_test[col].map(smoothed).fillna(
+                te_test_pending[te_name] = X_test[col].map(smoothed).fillna(
                     global_mean)
+
+        # Batch-assign target-encoded columns
+        if te_train_pending:
+            te_df = pd.DataFrame(te_train_pending, index=X_train.index)
+            X_train[list(te_train_pending.keys())] = te_df
+        if te_test_pending:
+            te_df = pd.DataFrame(te_test_pending, index=X_test.index)
+            X_test[list(te_test_pending.keys())] = te_df
 
     # Clean only engineered columns (preserve original NaN semantics)
     for col in new_cols:
