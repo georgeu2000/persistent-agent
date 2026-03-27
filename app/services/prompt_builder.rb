@@ -167,23 +167,28 @@ class PromptBuilder
     return "" unless best_cv_exp && best_lb_exp
 
     lb_of_best_cv = best_cv_exp.kaggle_public_score
-    diverged = lb_of_best_cv &&
-               best_cv_exp.id != best_lb_exp.id &&
-               (lb_of_best_cv - best_lb_exp.kaggle_public_score).abs > 0.002
+    gap = lb_of_best_cv &&
+          best_cv_exp.id != best_lb_exp.id &&
+          (lb_of_best_cv - best_lb_exp.kaggle_public_score).abs
 
-    if diverged
+    if gap && gap > 0.004
       best_cv_score = best_cv_exp.results["cv_score"].round(5)
       <<~WARNING
-        \u26A0\uFE0F CV AND LB ARE DIVERGING:
+        \u26A0\uFE0F CV\u2192LB GAP DETECTED (>0.004):
         - Best CV experiment (##{summary.best_cv_number}, CV #{best_cv_score}) scored #{lb_of_best_cv.round(5)} on LB
         - Best LB experiment (##{summary.best_lb_number}) scored #{best_lb_exp.kaggle_public_score.round(5)} on LB
-        - These are different experiments \u2014 CV is NOT a reliable signal right now.
+        - Gap: #{gap.round(5)}
 
-        MANDATORY RULES while divergence exists:
+        The most common cause is feature engineering that leaks or overfits.
+        Before changing models, try an experiment that removes recently added
+        custom aggregations and interactions, reverting to simpler features.
+        Model diversity changes rarely fix a CV\u2192LB gap.
+
+        MANDATORY RULES while gap exists:
         - DO NOT use feature engineering techniques from the best CV experiments that are absent from the best LB experiments
         - EXPLOIT only around the best LB config (shown above as best experiment)
         - DO NOT treat CV improvement as progress \u2014 only LB improvement counts
-        - Divergence resolves when best CV experiment and best LB experiment are the same or within 0.001 of each other on LB
+        - Gap resolves when best CV and best LB experiments are the same or within 0.002 of each other on LB
       WARNING
     else
       ""

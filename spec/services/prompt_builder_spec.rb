@@ -189,7 +189,7 @@ RSpec.describe PromptBuilder do
         )
 
         prompt = subject.build
-        expect(prompt).to include("DIVERGING")
+        expect(prompt).to include("GAP DETECTED")
         expect(prompt).to include("MANDATORY RULES")
       end
 
@@ -204,7 +204,7 @@ RSpec.describe PromptBuilder do
         )
 
         prompt = subject.build
-        expect(prompt).not_to include("DIVERGING")
+        expect(prompt).not_to include("GAP DETECTED")
       end
 
       it "does not trigger when best CV and LB are the same experiment" do
@@ -214,7 +214,7 @@ RSpec.describe PromptBuilder do
         )
 
         prompt = subject.build
-        expect(prompt).not_to include("DIVERGING")
+        expect(prompt).not_to include("GAP DETECTED")
       end
     end
 
