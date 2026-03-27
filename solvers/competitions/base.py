@@ -70,68 +70,72 @@ class CompetitionBase(ABC):
         """
         return {}
 
-    def apply_feature_config(self, X, feature_config, *, y=None,
-                             is_train=False, fitted_state=None):
+    def apply_feature_config(self, X_train, X_test, feature_config, *,
+                             y_train=None):
         """Apply feature engineering from config.
 
+        X-only transforms (log, aggregations, interactions, polynomial, drop)
+        are computed on combined train+test data for consistent distributions.
+        Target encoding uses only train labels. Imputation is fitted on train,
+        applied to both. Outlier/row filters apply to train only.
+
         Args:
-            X: DataFrame of features.
+            X_train: DataFrame of training features.
+            X_test: DataFrame of test features (same columns as X_train).
             feature_config: dict of feature engineering options.
-            y: target Series (required for target encoding on train).
-            is_train: True when processing training data.
-            fitted_state: dict of fitted encoders/imputers from a prior
-                          is_train=True call. Required for stateful transforms
-                          on val/test data.
+            y_train: target Series (required for target encoding).
 
         Returns:
-            (X, fitted_state) tuple.
+            (X_train, X_test) tuple of transformed DataFrames.
         """
         if not feature_config:
-            return X, fitted_state or {}
-        X = X.copy()
-        state = dict(fitted_state) if fitted_state else {}
-        new_cols = []
+            return X_train, X_test
+        X_train = X_train.copy()
+        X_test = X_test.copy()
 
-        # --- Imputation (before other transforms) ---
+        # --- Imputation: fit on train, apply to both ---
         strategy = feature_config.get("imputation")
         if strategy:
-            numeric_cols = X.select_dtypes(include="number").columns.tolist()
+            numeric_cols = X_train.select_dtypes(include="number").columns.tolist()
             if numeric_cols:
-                if is_train:
-                    if strategy == "knn":
-                        imputer = KNNImputer(n_neighbors=5)
-                    elif strategy == "zero":
-                        imputer = SimpleImputer(strategy="constant", fill_value=0)
-                    else:
-                        imputer = SimpleImputer(strategy=strategy)
-                    X[numeric_cols] = imputer.fit_transform(X[numeric_cols])
-                    state["imputer"] = imputer
-                    state["imputer_cols"] = numeric_cols
+                if strategy == "knn":
+                    imputer = KNNImputer(n_neighbors=5)
+                elif strategy == "zero":
+                    imputer = SimpleImputer(strategy="constant", fill_value=0)
                 else:
-                    imputer = state.get("imputer")
-                    imp_cols = state.get("imputer_cols", numeric_cols)
-                    if imputer is not None:
-                        X[imp_cols] = imputer.transform(X[imp_cols])
+                    imputer = SimpleImputer(strategy=strategy)
+                X_train[numeric_cols] = imputer.fit_transform(X_train[numeric_cols])
+                test_num_cols = [c for c in numeric_cols if c in X_test.columns]
+                if test_num_cols and len(X_test):
+                    X_test[test_num_cols] = imputer.transform(X_test[test_num_cols])
 
         # --- Outlier filter (train only) ---
         outlier_expr = feature_config.get("outlier_filter")
-        if outlier_expr and is_train:
-            if y is not None:
-                X["_target"] = y.values
+        if outlier_expr:
+            if y_train is not None:
+                y_aligned = y_train.loc[X_train.index]
+                X_train["_target"] = y_aligned.values
             try:
-                X = X.query(outlier_expr)
+                X_train = X_train.query(outlier_expr)
             except Exception:
                 pass  # silently skip bad expressions
-            if "_target" in X.columns:
-                X = X.drop(columns=["_target"])
+            if "_target" in X_train.columns:
+                X_train = X_train.drop(columns=["_target"])
 
         # --- Row filter (train only) ---
         row_expr = feature_config.get("row_filter")
-        if row_expr and is_train:
+        if row_expr:
             try:
-                X = X.query(row_expr)
+                X_train = X_train.query(row_expr)
             except Exception:
                 pass
+
+        # --- Combine train+test for X-only transforms ---
+        train_index = X_train.index
+        test_index = X_test.index
+        combined = pd.concat([X_train, X_test], axis=0, sort=False)
+        n_train = len(X_train)
+        new_cols = []
 
         # --- Aggregations via df.eval() ---
         agg_config = feature_config.get("aggregations")
@@ -146,105 +150,105 @@ class CompetitionBase(ABC):
                 agg_dict = agg_config
             for name, expr in agg_dict.items():
                 try:
-                    X[name] = X.eval(expr)
+                    combined[name] = combined.eval(expr)
                     new_cols.append(name)
                 except Exception:
                     pass  # skip expressions that fail
 
-        # --- Target encoding (smoothed LOO on train, smoothed mean on val/test) ---
-        te_cols = feature_config.get("target_encode", [])
-        te_smoothing = feature_config.get("te_smoothing", 20)
-        if te_cols:
-            if is_train and y is not None:
-                y_aligned = y.loc[X.index]
-                global_mean = float(y_aligned.mean())
-                te_state = {"global_mean": global_mean, "smoothing": te_smoothing}
-                for col in te_cols:
-                    if col not in X.columns:
-                        continue
-                    cat_sum = y_aligned.groupby(X[col]).sum()
-                    cat_count = y_aligned.groupby(X[col]).count()
-                    te_state[col] = {
-                        "cat_sum": cat_sum,
-                        "cat_count": cat_count,
-                    }
-                    # Smoothed LOO: blend LOO estimate toward global mean
-                    row_sum = X[col].map(cat_sum)
-                    row_count = X[col].map(cat_count)
-                    # LOO numerator/denominator
-                    loo_mean = (row_sum - y_aligned) / (row_count - 1)
-                    # Smooth: weight by (count-1) vs smoothing param
-                    weight = (row_count - 1) / (row_count - 1 + te_smoothing)
-                    te_name = f"{col}_te"
-                    X[te_name] = weight * loo_mean + (1 - weight) * global_mean
-                    X[te_name] = X[te_name].fillna(global_mean)
-                    # Add regularization noise to prevent tree overfitting
-                    noise_std = float(y_aligned.std()) * 0.05
-                    rng = np.random.RandomState(42)
-                    X[te_name] += rng.normal(0, noise_std, len(X))
-                    new_cols.append(te_name)
-                state["target_encoders"] = te_state
-            else:
-                te_state = state.get("target_encoders", {})
-                global_mean = te_state.get("global_mean", 0)
-                smoothing = te_state.get("smoothing", 20)
-                for col in te_cols:
-                    if col not in X.columns or col not in te_state:
-                        continue
-                    cat_sum = te_state[col]["cat_sum"]
-                    cat_count = te_state[col]["cat_count"]
-                    cat_mean = cat_sum / cat_count
-                    # Smooth: blend category mean toward global mean
-                    weight = cat_count / (cat_count + smoothing)
-                    smoothed = weight * cat_mean + (1 - weight) * global_mean
-                    te_name = f"{col}_te"
-                    X[te_name] = X[col].map(smoothed).fillna(global_mean)
-                    new_cols.append(te_name)
-
         # --- Log transforms ---
         for col in feature_config.get("log_transform", []):
-            if col in X.columns and pd.api.types.is_numeric_dtype(X[col]):
+            if col in combined.columns and pd.api.types.is_numeric_dtype(combined[col]):
                 name = f"{col}_log"
-                X[name] = np.log1p(X[col].clip(lower=0))
+                combined[name] = np.log1p(combined[col].clip(lower=0))
                 new_cols.append(name)
 
         # --- Interactions ---
         for pair in feature_config.get("interactions", []):
-            if (len(pair) == 2 and pair[0] in X.columns and pair[1] in X.columns
-                    and pd.api.types.is_numeric_dtype(X[pair[0]])
-                    and pd.api.types.is_numeric_dtype(X[pair[1]])):
+            if (len(pair) == 2 and pair[0] in combined.columns
+                    and pair[1] in combined.columns
+                    and pd.api.types.is_numeric_dtype(combined[pair[0]])
+                    and pd.api.types.is_numeric_dtype(combined[pair[1]])):
                 name = f"{pair[0]}_x_{pair[1]}"
-                X[name] = X[pair[0]] * X[pair[1]]
+                combined[name] = combined[pair[0]] * combined[pair[1]]
                 new_cols.append(name)
 
         # --- Polynomial (squared) ---
         for col in feature_config.get("polynomial", []):
-            if col in X.columns and pd.api.types.is_numeric_dtype(X[col]):
+            if col in combined.columns and pd.api.types.is_numeric_dtype(combined[col]):
                 name = f"{col}_sq"
-                X[name] = X[col] ** 2
+                combined[name] = combined[col] ** 2
                 new_cols.append(name)
 
         # --- Drop columns ---
-        drop = [c for c in feature_config.get("drop_columns", []) if c in X.columns]
+        drop = [c for c in feature_config.get("drop_columns", [])
+                if c in combined.columns]
         if drop:
-            X = X.drop(columns=drop)
+            combined = combined.drop(columns=drop)
+
+        # --- Split back and restore indices ---
+        X_train = combined.iloc[:n_train].copy()
+        X_train.index = train_index
+        X_test = combined.iloc[n_train:].copy()
+        X_test.index = test_index
+
+        # --- Target encoding (train labels only, train counts for smoothing) ---
+        te_cols = feature_config.get("target_encode", [])
+        te_smoothing = feature_config.get("te_smoothing", 20)
+        if te_cols and y_train is not None:
+            y_aligned = y_train.loc[X_train.index]
+            global_mean = float(y_aligned.mean())
+
+            for col in te_cols:
+                if col not in X_train.columns:
+                    continue
+                cat_sum = y_aligned.groupby(X_train[col]).sum()
+                cat_count_train = y_aligned.groupby(X_train[col]).count()
+                cat_mean = cat_sum / cat_count_train
+
+                te_name = f"{col}_te"
+
+                # Train: smoothed LOO (leave-one-out)
+                row_sum = X_train[col].map(cat_sum)
+                row_count = X_train[col].map(cat_count_train)
+                loo_mean = (row_sum - y_aligned) / (row_count - 1)
+                weight = (row_count - 1) / (row_count - 1 + te_smoothing)
+                X_train[te_name] = weight * loo_mean + (1 - weight) * global_mean
+                X_train[te_name] = X_train[te_name].fillna(global_mean)
+                # Add regularization noise to prevent tree overfitting
+                noise_std = float(y_aligned.std()) * 0.05
+                rng = np.random.RandomState(42)
+                X_train[te_name] += rng.normal(0, noise_std, len(X_train))
+                new_cols.append(te_name)
+
+                # Test: smoothed category mean using train counts only
+                if len(X_test):
+                    weight_test = cat_count_train / (cat_count_train
+                                                     + te_smoothing)
+                    smoothed = (weight_test * cat_mean
+                                + (1 - weight_test) * global_mean)
+                    X_test[te_name] = X_test[col].map(smoothed).fillna(
+                        global_mean)
 
         # Clean only engineered columns (preserve original NaN semantics)
         for col in new_cols:
-            if col in X.columns:
-                X[col] = X[col].replace([np.inf, -np.inf], np.nan).fillna(0.0)
+            if col in X_train.columns:
+                X_train[col] = X_train[col].replace(
+                    [np.inf, -np.inf], np.nan).fillna(0.0)
+            if col in X_test.columns:
+                X_test[col] = X_test[col].replace(
+                    [np.inf, -np.inf], np.nan).fillna(0.0)
 
-        return X, state
+        return X_train, X_test
 
-    def prepare_features(self, X, config=None, *, y=None, is_train=False,
-                         fitted_state=None):
+    def prepare_features(self, X_train, config=None, *, X_test=None,
+                         y_train=None):
         """Apply feature engineering then strip metadata. Override if needed."""
-        state = fitted_state or {}
+        if X_test is None:
+            X_test = X_train.iloc[:0].copy()
         if config and "features" in config:
-            X, state = self.apply_feature_config(
-                X, config["features"], y=y, is_train=is_train,
-                fitted_state=fitted_state)
-        return X, state
+            X_train, X_test = self.apply_feature_config(
+                X_train, X_test, config["features"], y_train=y_train)
+        return X_train, X_test
 
     def apply_post_process(self, preds, feature_config):
         """Apply post-processing to predictions."""

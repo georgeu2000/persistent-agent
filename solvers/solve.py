@@ -164,11 +164,10 @@ def _compute_base_oof(comp, base_configs, config, X_raw, y, splitter, groups):
 
     for train_idx, val_idx in splitter.split(*split_args):
         y_train_fold = y.iloc[train_idx]
-        X_train, state = comp.prepare_features(
-            X_raw.iloc[train_idx], config, y=y_train_fold, is_train=True)
+        X_train, X_val = comp.prepare_features(
+            X_raw.iloc[train_idx], config,
+            X_test=X_raw.iloc[val_idx], y_train=y_train_fold)
         y_train = y_train_fold.loc[X_train.index]
-        X_val, _ = comp.prepare_features(
-            X_raw.iloc[val_idx], config, is_train=False, fitted_state=state)
 
         for j, bc in enumerate(base_configs):
             model = build_model(bc, comp)
@@ -223,11 +222,9 @@ def stacking_submit(comp, config, X_train_raw, y_train, X_test_raw, splitter, gr
     meta_model.fit(meta_X, y_train)
 
     # Train base models on full training set, predict test
-    X_train, state = comp.prepare_features(
-        X_train_raw, config, y=y_train, is_train=True)
+    X_train, X_test = comp.prepare_features(
+        X_train_raw, config, X_test=X_test_raw, y_train=y_train)
     y_train = y_train.loc[X_train.index]
-    X_test, _ = comp.prepare_features(
-        X_test_raw, config, is_train=False, fitted_state=state)
     test_base_preds = np.zeros((len(X_test), n_base))
     for j, bc in enumerate(base_configs):
         model = build_model(bc, comp)
@@ -265,11 +262,10 @@ def train(slug, config):
     split_args = (X_raw, y) if groups is None else (X_raw, y, groups)
     for train_idx, val_idx in splitter.split(*split_args):
         y_train_fold = y.iloc[train_idx]
-        X_train, state = comp.prepare_features(
-            X_raw.iloc[train_idx], config, y=y_train_fold, is_train=True)
+        X_train, X_val = comp.prepare_features(
+            X_raw.iloc[train_idx], config,
+            X_test=X_raw.iloc[val_idx], y_train=y_train_fold)
         y_train = y_train_fold.loc[X_train.index]
-        X_val, _ = comp.prepare_features(
-            X_raw.iloc[val_idx], config, is_train=False, fitted_state=state)
         y_val = y.iloc[val_idx]
 
         if is_ensemble:
@@ -297,11 +293,9 @@ def submit(slug, config, experiment_id):
         groups = comp.get_cv_groups(X_train_raw)
         preds = stacking_submit(comp, config, X_train_raw, y_train, X_test_raw, splitter, groups)
     else:
-        X_train, state = comp.prepare_features(
-            X_train_raw, config, y=y_train, is_train=True)
+        X_train, X_test = comp.prepare_features(
+            X_train_raw, config, X_test=X_test_raw, y_train=y_train)
         y_train = y_train.loc[X_train.index]
-        X_test, _ = comp.prepare_features(
-            X_test_raw, config, is_train=False, fitted_state=state)
         if config.get('model') == 'ensemble':
             validate_ensemble_config(config)
             sub_configs = config['models']

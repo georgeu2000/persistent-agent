@@ -79,12 +79,13 @@ You can include a "features" object to control feature engineering. Available tr
 ```
 
 The "features" object supports these keys:
+Note: All X-only transforms (log_transform, aggregations, interactions, polynomial, drop_columns, imputation) are computed on train+test combined for stable feature distributions. Only transforms that use the target variable (target encoding means, outlier_filter, row_filter) use training data only.
 - log_transform: list of column names to apply log1p (creates new *_log columns)
 - interactions: list of [col1, col2] pairs to multiply (creates col1_x_col2 columns)
 - polynomial: list of column names to square (creates *_sq columns)
 - aggregations: named computed features. Use a list of names (from feature_space above) OR a dict of {"Name": "pandas expression"} for arbitrary computed columns. Expressions use df.eval() — use backticks for column names starting with digits (e.g. `1stFlrSF`).
 - drop_columns: list of column names to remove
-- target_encode: list of categorical column names for leave-one-out target encoding. Creates *_te columns. Fitted on training fold only (no leakage). Use for high-cardinality categoricals like Neighborhood.
+- target_encode: list of categorical column names for smoothed target encoding. Creates *_te columns. Category frequencies computed on training data, means computed from training labels only (no leakage). Safe and recommended for high-cardinality categoricals like Neighborhood, MSZoning, Exterior1st.
 - outlier_filter: a pandas query string to remove outlier rows from training data only. Use _target to reference the target variable. Example: "GrLivArea < 4000 and _target < 13.0". Never applied to test data.
 - row_filter: a pandas query string to filter training rows only. Example: "SaleCondition == 'Normal'". Never applied to test data.
 - imputation: strategy for filling missing values — "median" (default), "mean", "zero", or "knn". Fitted on training data, applied consistently to test.
@@ -93,7 +94,7 @@ The "features" object supports these keys:
 Examples with features:
 {"reasoning": "Adding TotalSF and log transforms on skewed features", "model": "lightgbm", "n_estimators": 500, "features": {"aggregations": ["TotalSF", "TotalBath"], "log_transform": ["LotArea", "GrLivArea"], "interactions": [["OverallQual", "GrLivArea"]]}}
 
-{"reasoning": "Target-encode Neighborhood and filter outliers", "model": "lightgbm", "n_estimators": 500, "features": {"target_encode": ["Neighborhood"], "outlier_filter": "GrLivArea < 4000", "imputation": "median"}}
+{"reasoning": "Target-encode high-cardinality categoricals using stable train+test distribution", "model": "lightgbm", "n_estimators": 1000, "features": {"target_encode": ["Neighborhood", "MSZoning", "Exterior1st"], "imputation": "median"}}
 
 {"reasoning": "Custom aggregation with post-processing clip", "model": "xgboost", "n_estimators": 500, "features": {"aggregations": {"QualPerSF": "OverallQual / GrLivArea", "AgeAtSale": "YrSold - YearBuilt"}, "post_process": {"clip": [10, 14]}}}
 

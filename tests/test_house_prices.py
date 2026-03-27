@@ -251,8 +251,7 @@ class TestFeatureEngineering:
                 "polynomial": ["OverallQual"],
             }
         }
-        X_tr, state = comp.prepare_features(X_train, config, is_train=True)
-        X_te, _ = comp.prepare_features(X_test, config, is_train=False, fitted_state=state)
+        X_tr, X_te = comp.prepare_features(X_train, config, X_test=X_test)
         assert list(X_tr.columns) == list(X_te.columns)
 
     def test_feature_config_actually_used_by_pipeline(self, comp, monkeypatch):
@@ -266,10 +265,10 @@ class TestFeatureEngineering:
         seen_calls = []
         orig_prepare = comp.prepare_features
 
-        def spy_prepare(X, config=None, **kwargs):
-            result, state = orig_prepare(X, config, **kwargs)
-            seen_calls.append(set(result.columns))
-            return result, state
+        def spy_prepare(X_train, config=None, **kwargs):
+            result_train, result_test = orig_prepare(X_train, config, **kwargs)
+            seen_calls.append(set(result_train.columns))
+            return result_train, result_test
 
         monkeypatch.setattr(comp, "prepare_features", spy_prepare)
 
@@ -574,10 +573,14 @@ class TestTargetEncoding:
     def small_y(self):
         return pd.Series([10, 20, 30, 40, 50, 60])
 
-    def test_target_encode_creates_column(self, comp, small_df, small_y):
+    @pytest.fixture
+    def empty_df(self, small_df):
+        return small_df.iloc[:0].copy()
+
+    def test_target_encode_creates_column(self, comp, small_df, small_y, empty_df):
         config = {"target_encode": ["cat"]}
-        out, state = comp.apply_feature_config(
-            small_df, config, y=small_y, is_train=True)
+        out, _ = comp.apply_feature_config(
+            small_df, empty_df, config, y_train=small_y)
         assert "cat_te" in out.columns
         assert pd.api.types.is_numeric_dtype(out["cat_te"])
 
@@ -595,10 +598,11 @@ class TestTargetEncoding:
             def format_submission(self, ids, preds): pass
 
         comp = _Dummy()
+        empty_df = small_df.iloc[:0].copy()
         # Disable smoothing and noise for exact LOO verification
         config = {"target_encode": ["cat"], "te_smoothing": 0}
         out, _ = comp.apply_feature_config(
-            small_df, config, y=small_y, is_train=True)
+            small_df, empty_df, config, y_train=small_y)
 
         # Group A: indices 0,1,4 with y=[10,20,50]. Sum=80, count=3.
         # LOO for idx 0: (80-10)/(3-1) = 35.0 (+ noise)
@@ -614,29 +618,27 @@ class TestTargetEncoding:
     def test_target_encode_different_per_fold(self, comp):
         """TE values differ between folds (proves no global fit)."""
         df = pd.DataFrame({"cat": ["A"] * 20 + ["B"] * 20, "num": range(40)})
+        empty_df = df.iloc[:0].copy()
         y1 = pd.Series(np.random.RandomState(1).normal(0, 1, 40))
         y2 = pd.Series(np.random.RandomState(2).normal(0, 1, 40))
         config = {"target_encode": ["cat"]}
-        out1, _ = comp.apply_feature_config(df.copy(), config, y=y1, is_train=True)
-        out2, _ = comp.apply_feature_config(df.copy(), config, y=y2, is_train=True)
+        out1, _ = comp.apply_feature_config(df.copy(), empty_df, config, y_train=y1)
+        out2, _ = comp.apply_feature_config(df.copy(), empty_df, config, y_train=y2)
         assert not np.allclose(out1["cat_te"].values, out2["cat_te"].values)
 
-    def test_target_encode_no_nans_or_infs(self, comp, small_df, small_y):
+    def test_target_encode_no_nans_or_infs(self, comp, small_df, small_y, empty_df):
         config = {"target_encode": ["cat"]}
         out, _ = comp.apply_feature_config(
-            small_df, config, y=small_y, is_train=True)
+            small_df, empty_df, config, y_train=small_y)
         assert not out["cat_te"].isna().any()
         assert not np.isinf(out["cat_te"]).any()
 
     def test_target_encode_val_uses_smoothed_mean(self, comp, small_df, small_y):
         """Validation data gets smoothed category mean (not LOO, no noise)."""
-        config = {"target_encode": ["cat"], "te_smoothing": 0}
-        _, state = comp.apply_feature_config(
-            small_df, config, y=small_y, is_train=True)
-
         val_df = pd.DataFrame({"cat": ["A", "B"], "num": [99, 99]})
-        out, _ = comp.apply_feature_config(
-            val_df, config, is_train=False, fitted_state=state)
+        config = {"target_encode": ["cat"], "te_smoothing": 0}
+        _, out = comp.apply_feature_config(
+            small_df, val_df, config, y_train=small_y)
 
         # With smoothing=0: pure category mean
         # Group A mean: (10+20+50)/3 = 26.667
@@ -645,13 +647,10 @@ class TestTargetEncoding:
         assert out.loc[1, "cat_te"] == pytest.approx(130.0 / 3, abs=0.01)
 
     def test_target_encode_unknown_category_gets_global_mean(self, comp, small_df, small_y):
-        config = {"target_encode": ["cat"]}
-        _, state = comp.apply_feature_config(
-            small_df, config, y=small_y, is_train=True)
-
         val_df = pd.DataFrame({"cat": ["C"], "num": [99]})
-        out, _ = comp.apply_feature_config(
-            val_df, config, is_train=False, fitted_state=state)
+        config = {"target_encode": ["cat"]}
+        _, out = comp.apply_feature_config(
+            small_df, val_df, config, y_train=small_y)
 
         global_mean = small_y.mean()  # 35.0
         assert out.loc[0, "cat_te"] == pytest.approx(global_mean)
@@ -666,8 +665,9 @@ class TestAggregationsEval:
             "YrSold": [2010, 2008],
             "YearBuilt": [1990, 2000],
         })
+        empty = df.iloc[:0].copy()
         config = {"aggregations": ["TotalSF", "HouseAge"]}
-        out, _ = comp.apply_feature_config(df, config)
+        out, _ = comp.apply_feature_config(df, empty, config)
         assert out.loc[0, "TotalSF"] == pytest.approx(450)
         assert out.loc[1, "TotalSF"] == pytest.approx(660)
         assert out.loc[0, "HouseAge"] == pytest.approx(20)
@@ -675,8 +675,9 @@ class TestAggregationsEval:
 
     def test_dict_aggregation_with_custom_expression(self, comp):
         df = pd.DataFrame({"OverallQual": [7, 5], "GrLivArea": [1500, 800]})
+        empty = df.iloc[:0].copy()
         config = {"aggregations": {"QualPerSF": "OverallQual / GrLivArea"}}
-        out, _ = comp.apply_feature_config(df, config)
+        out, _ = comp.apply_feature_config(df, empty, config)
         assert out.loc[0, "QualPerSF"] == pytest.approx(7.0 / 1500)
         assert out.loc[1, "QualPerSF"] == pytest.approx(5.0 / 800)
 
@@ -687,28 +688,29 @@ class TestOutlierFilter:
             "GrLivArea": [1000, 5000, 2000],
             "OverallQual": [5, 7, 8],
         })
+        test_df = pd.DataFrame({
+            "GrLivArea": [6000, 7000],
+            "OverallQual": [3, 4],
+        })
         config = {"outlier_filter": "GrLivArea < 4000"}
 
-        # Train: should filter
-        out_train, _ = comp.apply_feature_config(
-            df, config, is_train=True)
+        # Train should filter, test should not
+        out_train, out_test = comp.apply_feature_config(
+            df, test_df, config)
         assert len(out_train) == 2
         assert 5000 not in out_train["GrLivArea"].values
-
-        # Test: should not filter
-        out_test, _ = comp.apply_feature_config(
-            df, config, is_train=False)
-        assert len(out_test) == 3
+        assert len(out_test) == 2  # test rows preserved
 
     def test_outlier_filter_y_alignment(self, comp):
         df = pd.DataFrame({
             "GrLivArea": [1000, 5000, 2000],
             "OverallQual": [5, 7, 8],
         })
+        empty = df.iloc[:0].copy()
         y = pd.Series([10, 20, 30])
         config = {"outlier_filter": "GrLivArea < 4000"}
         out, _ = comp.apply_feature_config(
-            df, config, y=y, is_train=True)
+            df, empty, config, y_train=y)
         y_aligned = y.loc[out.index]
         assert list(y_aligned.values) == [10, 30]
 
@@ -719,9 +721,9 @@ class TestImputation:
             "a": [1.0, np.nan, 3.0, 5.0],
             "b": [10.0, 20.0, np.nan, 40.0],
         })
+        empty = df.iloc[:0].copy()
         config = {"imputation": "median"}
-        out, state = comp.apply_feature_config(
-            df, config, is_train=True)
+        out, _ = comp.apply_feature_config(df, empty, config)
         assert not out.isna().any().any()
         # Median of a=[1,3,5] is 3.0
         assert out.loc[1, "a"] == pytest.approx(3.0)
@@ -730,10 +732,7 @@ class TestImputation:
         train_df = pd.DataFrame({"a": [1.0, 2.0, 3.0]})
         val_df = pd.DataFrame({"a": [np.nan]})
         config = {"imputation": "median"}
-        _, state = comp.apply_feature_config(
-            train_df, config, is_train=True)
-        out, _ = comp.apply_feature_config(
-            val_df, config, is_train=False, fitted_state=state)
+        _, out = comp.apply_feature_config(train_df, val_df, config)
         # Train median of [1,2,3] is 2.0
         assert out.loc[0, "a"] == pytest.approx(2.0)
 
@@ -779,52 +778,57 @@ class TestPostProcess:
 class TestOutlierFilterEdgeCases:
     def test_outlier_filter_with_target_reference(self, comp):
         df = pd.DataFrame({"GrLivArea": [1000, 2000, 3000]})
+        empty = df.iloc[:0].copy()
         y = pd.Series([10, 20, 30])
         config = {"outlier_filter": "_target < 25"}
-        out, _ = comp.apply_feature_config(df, config, y=y, is_train=True)
+        out, _ = comp.apply_feature_config(df, empty, config, y_train=y)
         assert len(out) == 2
         assert list(out["GrLivArea"].values) == [1000, 2000]
         # _target column must not leak into output
         assert "_target" not in out.columns
 
     def test_outlier_filter_never_applied_to_test(self, comp):
-        df = pd.DataFrame({"GrLivArea": [5000, 6000]})
+        train_df = pd.DataFrame({"GrLivArea": [1000]})
+        test_df = pd.DataFrame({"GrLivArea": [5000, 6000]})
         config = {"outlier_filter": "GrLivArea < 4000"}
-        out, _ = comp.apply_feature_config(df, config, is_train=False)
+        _, out = comp.apply_feature_config(train_df, test_df, config)
         assert len(out) == 2
 
 
 class TestRowFilterEdgeCases:
     def test_row_filter_train_only(self, comp):
         df = pd.DataFrame({"SaleCondition": [0, 1, 0], "num": [10, 20, 30]})
+        empty = df.iloc[:0].copy()
         config = {"row_filter": "SaleCondition == 0"}
-        out_train, _ = comp.apply_feature_config(df, config, is_train=True)
+        out_train, out_test = comp.apply_feature_config(df, df, config)
         assert len(out_train) == 2
-        out_test, _ = comp.apply_feature_config(df, config, is_train=False)
-        assert len(out_test) == 3
+        assert len(out_test) == 3  # test rows never filtered
 
 
 class TestAggregationsEdgeCases:
     def test_backtick_column_names(self, comp):
         """Columns starting with digits require backticks in eval."""
         df = pd.DataFrame({"TotalBsmtSF": [100], "1stFlrSF": [200], "2ndFlrSF": [50]})
+        empty = df.iloc[:0].copy()
         config = {"aggregations": ["TotalSF"]}
-        out, _ = comp.apply_feature_config(df, config)
+        out, _ = comp.apply_feature_config(df, empty, config)
         assert out.loc[0, "TotalSF"] == pytest.approx(350)
 
     def test_division_by_zero_produces_inf_then_cleaned(self, comp):
         """Division by zero in eval → inf → cleaned to 0 by new_cols cleanup."""
         df = pd.DataFrame({"a": [10, 20], "b": [2, 0]})
+        empty = df.iloc[:0].copy()
         config = {"aggregations": {"ratio": "a / b"}}
-        out, _ = comp.apply_feature_config(df, config)
+        out, _ = comp.apply_feature_config(df, empty, config)
         assert "ratio" in out.columns
         # inf should be cleaned to 0
         assert out.loc[1, "ratio"] == pytest.approx(0.0)
 
     def test_expression_referencing_nonexistent_column_skipped(self, comp):
         df = pd.DataFrame({"a": [1, 2]})
+        empty = df.iloc[:0].copy()
         config = {"aggregations": {"bad": "nonexistent_col + 1"}}
-        out, _ = comp.apply_feature_config(df, config)
+        out, _ = comp.apply_feature_config(df, empty, config)
         # Expression should fail silently, column not added
         assert "bad" not in out.columns
 
@@ -832,8 +836,9 @@ class TestAggregationsEdgeCases:
 class TestImputationEdgeCases:
     def test_imputation_zero_strategy(self, comp):
         df = pd.DataFrame({"a": [1.0, np.nan, 3.0]})
+        empty = df.iloc[:0].copy()
         config = {"imputation": "zero"}
-        out, _ = comp.apply_feature_config(df, config, is_train=True)
+        out, _ = comp.apply_feature_config(df, empty, config)
         assert out.loc[1, "a"] == pytest.approx(0.0)
 
     def test_imputation_knn(self, comp):
@@ -841,23 +846,26 @@ class TestImputationEdgeCases:
             "a": [1.0, 2.0, np.nan, 4.0, 5.0, 6.0],
             "b": [10.0, 20.0, 30.0, 40.0, 50.0, 60.0],
         })
+        empty = df.iloc[:0].copy()
         config = {"imputation": "knn"}
-        out, _ = comp.apply_feature_config(df, config, is_train=True)
+        out, _ = comp.apply_feature_config(df, empty, config)
         assert not out["a"].isna().any()
 
 
 class TestLogTransformEdgeCases:
     def test_log_handles_zeros(self, comp):
         df = pd.DataFrame({"x": [0, 100, 0]})
+        empty = df.iloc[:0].copy()
         config = {"log_transform": ["x"]}
-        out, _ = comp.apply_feature_config(df, config)
+        out, _ = comp.apply_feature_config(df, empty, config)
         assert out.loc[0, "x_log"] == pytest.approx(0.0)  # log1p(0) = 0
         assert "x" in out.columns  # original preserved
 
     def test_log_creates_new_column_not_overwrite(self, comp):
         df = pd.DataFrame({"x": [100, 200]})
+        empty = df.iloc[:0].copy()
         config = {"log_transform": ["x"]}
-        out, _ = comp.apply_feature_config(df, config)
+        out, _ = comp.apply_feature_config(df, empty, config)
         assert out.loc[0, "x"] == 100  # original unchanged
         assert out.loc[0, "x_log"] == pytest.approx(np.log1p(100))
 
@@ -952,3 +960,132 @@ class TestE2EPipeline:
         assert len(sub) == 20
         assert not sub.isnull().any().any()
         assert (sub["SalePrice"] > 0).all()
+
+
+# ---------------------------------------------------------------------------
+# 11. Combined train+test feature engineering tests
+# ---------------------------------------------------------------------------
+
+class TestCombinedFeatureEngineering:
+    """Verify that X-only transforms use combined data and target-dependent
+    transforms use only train labels."""
+
+    def test_log_transform_identical_values(self, comp):
+        """Log transforms produce identical values for same input regardless
+        of whether computed on train-only or combined."""
+        train = pd.DataFrame({"x": [100, 200, 300]})
+        test = pd.DataFrame({"x": [100, 400]})
+        config = {"log_transform": ["x"]}
+
+        # Combined
+        out_train, out_test = comp.apply_feature_config(train, test, config)
+
+        # Train-only (no test)
+        empty = train.iloc[:0].copy()
+        out_solo, _ = comp.apply_feature_config(train, empty, config)
+
+        # Same input → same output (log1p is pointwise, not distribution-dependent)
+        pd.testing.assert_series_equal(
+            out_train["x_log"], out_solo["x_log"], check_names=False)
+
+        # Test values are correct
+        assert out_test.loc[0, "x_log"] == pytest.approx(np.log1p(100))
+        assert out_test.loc[1, "x_log"] == pytest.approx(np.log1p(400))
+
+    def test_target_encoding_uses_only_train_labels(self, comp):
+        """Target encoding means must use only train labels, not test data."""
+        from solvers.competitions.base import CompetitionBase
+
+        class _Dummy(CompetitionBase):
+            slug = "dummy-combined"
+            metric_name = "rmse"
+            higher_is_better = False
+            def load_data(self): pass
+            def score(self, y_true, y_pred): pass
+            def format_submission(self, ids, preds): pass
+
+        c = _Dummy()
+        train = pd.DataFrame({"cat": ["A", "A", "B", "B"], "num": [1, 2, 3, 4]})
+        test = pd.DataFrame({"cat": ["A", "B", "A"], "num": [5, 6, 7]})
+        y_train = pd.Series([10.0, 20.0, 30.0, 40.0])
+        config = {"target_encode": ["cat"], "te_smoothing": 0}
+
+        _, out_test = c.apply_feature_config(
+            train, test, config, y_train=y_train)
+
+        # Group A train mean: (10+20)/2 = 15.0
+        # Group B train mean: (30+40)/2 = 35.0
+        # With smoothing=0, test should get pure train means
+        assert out_test.loc[0, "cat_te"] == pytest.approx(15.0, abs=0.01)
+        assert out_test.loc[1, "cat_te"] == pytest.approx(35.0, abs=0.01)
+        assert out_test.loc[2, "cat_te"] == pytest.approx(15.0, abs=0.01)
+
+    def test_imputation_fitted_on_train_applied_to_test(self, comp):
+        """Imputation must be fitted on train and applied consistently to test."""
+        train = pd.DataFrame({"a": [1.0, 2.0, 3.0], "b": [10.0, 20.0, 30.0]})
+        test = pd.DataFrame({"a": [np.nan], "b": [np.nan]})
+        config = {"imputation": "median"}
+
+        _, out_test = comp.apply_feature_config(train, test, config)
+        # Train median of a=[1,2,3] is 2.0; b=[10,20,30] is 20.0
+        assert out_test.loc[0, "a"] == pytest.approx(2.0)
+        assert out_test.loc[0, "b"] == pytest.approx(20.0)
+
+    def test_no_test_labels_used(self, comp):
+        """Verify no test labels are used anywhere — test has no y."""
+        from solvers.competitions.base import CompetitionBase
+
+        class _Dummy(CompetitionBase):
+            slug = "dummy-noleak"
+            metric_name = "rmse"
+            higher_is_better = False
+            def load_data(self): pass
+            def score(self, y_true, y_pred): pass
+            def format_submission(self, ids, preds): pass
+
+        c = _Dummy()
+        train = pd.DataFrame({"cat": ["A", "B", "A"], "num": [1, 2, 3]})
+        test = pd.DataFrame({"cat": ["A", "B"], "num": [4, 5]})
+        y_train = pd.Series([10.0, 20.0, 30.0])
+        config = {
+            "target_encode": ["cat"],
+            "log_transform": ["num"],
+            "te_smoothing": 0,
+        }
+
+        # TE means should be identical regardless of test content
+        test_alt = pd.DataFrame({"cat": ["B", "A", "B", "B"], "num": [9, 9, 9, 9]})
+        _, out1 = c.apply_feature_config(train, test, config, y_train=y_train)
+        _, out2 = c.apply_feature_config(train, test_alt, config, y_train=y_train)
+
+        # Group A train mean: (10+30)/2 = 20.0; Group B: 20.0
+        # With smoothing=0, both should give same means for same categories
+        assert out1.loc[0, "cat_te"] == pytest.approx(20.0, abs=0.01)  # A
+        assert out2.loc[1, "cat_te"] == pytest.approx(20.0, abs=0.01)  # A
+
+    def test_combined_transforms_applied_to_both(self, comp):
+        """Aggregations, interactions, polynomial computed on combined data."""
+        train = pd.DataFrame({
+            "OverallQual": [7, 5],
+            "GrLivArea": [1500, 800],
+        })
+        test = pd.DataFrame({
+            "OverallQual": [9],
+            "GrLivArea": [2000],
+        })
+        config = {
+            "interactions": [["OverallQual", "GrLivArea"]],
+            "polynomial": ["OverallQual"],
+        }
+        out_train, out_test = comp.apply_feature_config(train, test, config)
+
+        # Train values
+        assert out_train.loc[0, "OverallQual_x_GrLivArea"] == 7 * 1500
+        assert out_train.loc[1, "OverallQual_sq"] == 25
+
+        # Test values
+        assert out_test.loc[0, "OverallQual_x_GrLivArea"] == 9 * 2000
+        assert out_test.loc[0, "OverallQual_sq"] == 81
+
+        # Same columns
+        assert list(out_train.columns) == list(out_test.columns)
