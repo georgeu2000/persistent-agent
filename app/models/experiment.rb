@@ -11,5 +11,9 @@ class Experiment
   field :kaggle_public_score, type: Float
   field :submit_requested, type: Boolean, default: false
 
+  field :feature_importance, type: String
+  field :model_correlation_matrix, type: String
+  field :feature_dictionary, type: String
+
   belongs_to :kaggle_competition
 end

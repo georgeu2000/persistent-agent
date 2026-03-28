@@ -105,9 +105,28 @@ def build_model(config, comp=None):
     return model
 
 
+def extract_feature_importances(model, feature_names):
+    estimator = model.named_steps['model'] if hasattr(model, 'named_steps') else model
+    if hasattr(estimator, 'feature_importances_'):
+        importances = estimator.feature_importances_
+        return dict(zip(feature_names, importances))
+    return {}
+
+
+def format_feature_importances(importances_dict):
+    if not importances_dict:
+        return "Not available for this model type."
+    sorted_imp = sorted(importances_dict.items(), key=lambda x: x[1], reverse=True)
+    top_10 = ", ".join([f"{k} ({v:.4f})" for k, v in sorted_imp[:10]])
+    bottom_10 = ", ".join([f"{k} ({v:.4f})" for k, v in sorted_imp[-10:]])
+    return f"Top 10: {top_10}\nBottom 10: {bottom_10}"
+
+
 def train(slug, config):
     comp = get_competition(slug)
     X_raw, y, _, _ = comp.load_data()
+
+    feature_dictionary = ", ".join([f"{col}: {dtype}" for col, dtype in X_raw.dtypes.items()])
 
     model_type = config.get('model', 'lightgbm')
     is_ensemble = model_type == 'ensemble'
@@ -124,13 +143,22 @@ def train(slug, config):
     groups = comp.get_cv_groups(X_raw)
 
     if is_stacking:
-        scores = stacking_train(comp, config, X_raw, y, splitter, groups,
-                                model_builder=build_model)
-        return {'cv_score': float(np.mean(scores)), 'std': float(np.std(scores))}
+        scores, corr_matrix = stacking_train(comp, config, X_raw, y, splitter, groups,
+                                             model_builder=build_model)
+        return {
+            'cv_score': float(np.mean(scores)), 
+            'std': float(np.std(scores)),
+            'model_correlation_matrix': corr_matrix,
+            'feature_dictionary': feature_dictionary
+        }
 
     scores = []
     feature_config = config.get("features", {})
     split_args = (X_raw, y) if groups is None else (X_raw, y, groups)
+    
+    last_model = None
+    last_features = None
+
     for train_idx, val_idx in splitter.split(*split_args):
         y_train_fold = y.iloc[train_idx]
         X_train, X_val = comp.prepare_features(
@@ -147,11 +175,24 @@ def train(slug, config):
             model = build_model(config, comp)
             model.fit(X_train, y_train)
             preds = comp.predict(model, X_val)
+            last_model = model
+            last_features = X_train.columns.tolist()
 
         preds = comp.apply_post_process(preds, feature_config)
         scores.append(comp.score(y_val, preds))
 
-    return {'cv_score': float(np.mean(scores)), 'std': float(np.std(scores))}
+    result = {
+        'cv_score': float(np.mean(scores)), 
+        'std': float(np.std(scores)),
+        'feature_dictionary': feature_dictionary
+    }
+
+    if last_model and last_features:
+        importances = extract_feature_importances(last_model, last_features)
+        if importances:
+            result['feature_importance'] = format_feature_importances(importances)
+
+    return result
 
 
 def submit(slug, config, experiment_id):
