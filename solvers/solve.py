@@ -110,16 +110,26 @@ def extract_feature_importances(model, feature_names):
     if hasattr(estimator, 'feature_importances_'):
         importances = estimator.feature_importances_
         return dict(zip(feature_names, importances))
+    elif hasattr(estimator, 'coef_'):
+        importances = np.abs(estimator.coef_)
+        if importances.ndim > 1:
+            importances = importances[0]
+        return dict(zip(feature_names, importances))
     return {}
 
 
 def format_feature_importances(importances_dict):
     if not importances_dict:
         return "Not available for this model type."
+    
+    total = sum(importances_dict.values())
+    if total > 0:
+        importances_dict = {k: v / total for k, v in importances_dict.items()}
+        
     sorted_imp = sorted(importances_dict.items(), key=lambda x: x[1], reverse=True)
-    top_10 = ", ".join([f"{k} ({v:.4f})" for k, v in sorted_imp[:10]])
-    bottom_10 = ", ".join([f"{k} ({v:.4f})" for k, v in sorted_imp[-10:]])
-    return f"Top 10: {top_10}\nBottom 10: {bottom_10}"
+    top_10 = ", ".join([f"{k}" for k, v in sorted_imp[:10]])
+    bottom_10 = ", ".join([f"{k}" for k, v in sorted_imp[-10:]])
+    return f"Top: {top_10} | Bottom: {bottom_10}"
 
 
 def train(slug, config):
