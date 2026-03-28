@@ -213,12 +213,20 @@ class PromptBuilder
     end
   end
 
+  def latest_completed_experiment
+    @latest_completed_experiment ||= competition.experiments.where(status: "completed").order(created_at: :desc).first
+  end
+
   def feature_importance_text
-    "(Not yet implemented in backend)"
+    exp = latest_completed_experiment
+    return "(Not available yet)" unless exp
+    exp.feature_importance.presence || exp.results&.dig("feature_importance").presence || "(Not available yet)"
   end
 
   def model_correlation_matrix_text
-    "(Not yet implemented in backend)"
+    exp = latest_completed_experiment
+    return "(Not available yet)" unless exp
+    exp.model_correlation_matrix.presence || exp.results&.dig("model_correlation_matrix").presence || "(Not available yet)"
   end
 
   def target_description_text
@@ -226,6 +234,8 @@ class PromptBuilder
   end
 
   def feature_dictionary_text
-    "(Not yet implemented in backend)"
+    exp = latest_completed_experiment
+    return "(Not available yet)" unless exp
+    exp.feature_dictionary.presence || exp.results&.dig("feature_dictionary").presence || "(Not available yet)"
   end
 end
