@@ -270,11 +270,12 @@ def test_stacking_train_cv_scores(dummy_data):
         "meta_model": {"model": "logistic_regression"},
     }
     splitter = KFold(n_splits=3, shuffle=True, random_state=42)
-    scores = stacking_train(_churn, config, X, y_series, splitter, None, model_builder=build_model)
+    scores, corr_matrix = stacking_train(_churn, config, X, y_series, splitter, None, model_builder=build_model)
 
     assert len(scores) == 3
     for s in scores:
         assert 0.0 <= s <= 1.0
+    assert isinstance(corr_matrix, str)
 
 
 def test_stacking_oof_no_leakage(dummy_data):
