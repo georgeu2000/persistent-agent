@@ -37,7 +37,7 @@ EXPLOIT: Use if the last 3 runs showed improvement. Make ONE small change to the
 
 EXPLORE: Use if there has been no improvement in 5 runs. Try a fundamentally new model type (e.g., SVM, MLP, KNN) or a different feature transformation (e.g., Target Encoding variations).
 
-RESET (Structural Ablation): Mandatory if {{experiment_count_since_improvement}} > 10. You are likely in a noise-induced plateau. You MUST:
+RESET (Structural Ablation): Mandatory if {{stagnant_count}} > 10. You are likely in a noise-induced plateau. You MUST:
 - Ablate: Identify and remove low-importance features or complex logic that haven't yielded clear gains. "Less is more."
 - Force Diversity: If the stack is all trees (LGB, XGB, CB), you MUST replace one with a Linear Model (Ridge/Lasso) or Instance-learner (KNN) to reduce error correlation.
 - Simplify: Revert hyperparameters of the remaining models to their robust baselines.

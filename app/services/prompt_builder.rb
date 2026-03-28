@@ -40,7 +40,7 @@ class PromptBuilder
       "best_score" => best_score,
       "best_config" => best_exp ? JSON.pretty_generate(best_exp.config) : "None yet",
       "experiment_count" => summary.experiments_count.to_s,
-      "experiment_count_since_improvement" => summary.no_improvement_for.to_s,
+      "stagnant_count" => summary.no_improvement_for.to_s,
       "competition_name" => competition.name,
       "metric" => competition.metric,
       "metric_direction" => metric_direction,
