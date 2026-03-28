@@ -145,19 +145,41 @@ def train(slug, config):
     if is_stacking:
         scores, corr_matrix = stacking_train(comp, config, X_raw, y, splitter, groups,
                                              model_builder=build_model)
-        return {
+        result = {
             'cv_score': float(np.mean(scores)), 
             'std': float(np.std(scores)),
             'model_correlation_matrix': corr_matrix,
             'feature_dictionary': feature_dictionary
         }
+        
+        # Calculate average feature importance across base models
+        X_train_full, _ = comp.prepare_features(X_raw, config, y_train=y)
+        feature_names = X_train_full.columns.tolist()
+        importances_list = []
+        for bc in config.get('base_models', []):
+            m = build_model(bc, comp)
+            m.fit(X_train_full, y.loc[X_train_full.index])
+            imp = extract_feature_importances(m, feature_names)
+            if imp:
+                importances_list.append(imp)
+                
+        if importances_list:
+            avg_imp = {f: float(np.mean([i.get(f, 0.0) for i in importances_list])) for f in feature_names}
+            result['feature_importance'] = format_feature_importances(avg_imp)
+            
+        return result
 
     scores = []
     feature_config = config.get("features", {})
     split_args = (X_raw, y) if groups is None else (X_raw, y, groups)
     
+    last_models = None
     last_model = None
     last_features = None
+
+    oof_base_preds = None
+    if is_ensemble:
+        oof_base_preds = {i: np.zeros(len(y)) for i in range(len(sub_configs))}
 
     for train_idx, val_idx in splitter.split(*split_args):
         y_train_fold = y.iloc[train_idx]
@@ -170,7 +192,11 @@ def train(slug, config):
         if is_ensemble:
             models, weights = fit_ensemble(sub_configs, raw_weights, X_train,
                                            y_train, build_model, comp)
+            for i, m in enumerate(models):
+                oof_base_preds[i][val_idx] = comp.predict(m, X_val)
             preds = ensemble_predict(comp, models, weights, X_val)
+            last_models = models
+            last_features = X_train.columns.tolist()
         else:
             model = build_model(config, comp)
             model.fit(X_train, y_train)
@@ -187,7 +213,20 @@ def train(slug, config):
         'feature_dictionary': feature_dictionary
     }
 
-    if last_model and last_features:
+    if is_ensemble:
+        df_oof = pd.DataFrame({f"base_{i}": oof_base_preds[i] for i in range(len(sub_configs))})
+        result['model_correlation_matrix'] = df_oof.corr().round(3).to_string()
+
+    if is_ensemble and last_models and last_features:
+        importances_list = []
+        for m in last_models:
+            imp = extract_feature_importances(m, last_features)
+            if imp:
+                importances_list.append(imp)
+        if importances_list:
+            avg_imp = {f: float(np.mean([i.get(f, 0.0) for i in importances_list])) for f in last_features}
+            result['feature_importance'] = format_feature_importances(avg_imp)
+    elif last_model and last_features:
         importances = extract_feature_importances(last_model, last_features)
         if importances:
             result['feature_importance'] = format_feature_importances(importances)
