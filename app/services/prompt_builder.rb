@@ -172,9 +172,9 @@ class PromptBuilder
   KAGGLE_DAILY_LIMIT = 5
 
   def submissions_remaining
-    today_utc = Time.now.utc.to_date.to_time.utc
+    today_utc = Time.now.utc.to_date
     submitted_today = competition.experiments.to_a.count do |e|
-      e.submitted_at && e.submitted_at.to_time.utc >= today_utc
+      e.submitted_at && e.submitted_at.to_time.utc.to_date == today_utc
     end
     KAGGLE_DAILY_LIMIT - submitted_today
   end
