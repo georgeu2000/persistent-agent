@@ -55,7 +55,8 @@ class PromptBuilder
       "target_description" => target_description_text,
       "feature_dictionary" => feature_dictionary_text,
       "lessons_learned" => lessons_learned_text,
-      "structural_inventory" => StructuralInventory.call(competition)
+      "structural_inventory" => StructuralInventory.call(competition),
+      "error_analysis" => ErrorAnalysis.call(competition)
     }
   end
 

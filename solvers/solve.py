@@ -132,6 +132,76 @@ def format_feature_importances(importances_dict):
     return f"Top: {top_10} | Bottom: {bottom_10}"
 
 
+WORST_N = 20
+TOP_FEATURES_N = 10
+
+
+def compute_error_analysis(oof_predictions, oof_actuals, X_prepared, importances_raw):
+    """Compute feature-level error patterns for the worst-predicted rows.
+
+    Returns a dict with worst_rows (list of dicts) and population_stats (dict of feature stats).
+    """
+    if not importances_raw or len(oof_predictions) < WORST_N:
+        return {}
+
+    residuals = np.array(oof_actuals) - np.array(oof_predictions)
+    abs_residuals = np.abs(residuals)
+    worst_indices = np.argsort(abs_residuals)[-WORST_N:][::-1]
+
+    # Top features by importance
+    sorted_features = sorted(importances_raw.items(), key=lambda x: -x[1])
+    top_feature_names = [f for f, _ in sorted_features[:TOP_FEATURES_N]]
+    # Only use features that exist in X_prepared
+    top_feature_names = [f for f in top_feature_names if f in X_prepared.columns]
+
+    if not top_feature_names:
+        return {}
+
+    # Worst rows: feature values + actual + predicted
+    worst_rows = []
+    for idx in worst_indices:
+        row = {
+            'actual': float(oof_actuals[idx]),
+            'predicted': float(oof_predictions[idx]),
+            'residual': float(residuals[idx]),
+        }
+        for feat in top_feature_names:
+            val = X_prepared.iloc[idx][feat]
+            row[feat] = None if pd.isna(val) else val
+            # Convert numpy types to native Python
+            if isinstance(row[feat], (np.integer,)):
+                row[feat] = int(row[feat])
+            elif isinstance(row[feat], (np.floating,)):
+                row[feat] = float(row[feat])
+        worst_rows.append(row)
+
+    # Population stats for each top feature
+    population_stats = {}
+    for feat in top_feature_names:
+        col = X_prepared[feat]
+        if pd.api.types.is_numeric_dtype(col):
+            population_stats[feat] = {
+                'type': 'numeric',
+                'mean': float(col.mean()),
+                'median': float(col.median()),
+                'std': float(col.std()) if len(col) > 1 else 0.0,
+            }
+        else:
+            vc = col.value_counts()
+            population_stats[feat] = {
+                'type': 'categorical',
+                'top_category': str(vc.index[0]) if len(vc) > 0 else None,
+                'top_frequency': float(vc.iloc[0] / len(col)) if len(vc) > 0 else 0.0,
+                'n_categories': int(vc.shape[0]),
+            }
+
+    return {
+        'worst_rows': worst_rows,
+        'population_stats': population_stats,
+        'top_features': top_feature_names,
+    }
+
+
 def train(slug, config):
     comp = get_competition(slug)
     X_raw, y, _, _ = comp.load_data()
@@ -153,15 +223,18 @@ def train(slug, config):
     groups = comp.get_cv_groups(X_raw)
 
     if is_stacking:
-        scores, corr_matrix = stacking_train(comp, config, X_raw, y, splitter, groups,
-                                             model_builder=build_model)
+        scores, corr_matrix, oof_preds, oof_acts = stacking_train(
+            comp, config, X_raw, y, splitter, groups,
+            model_builder=build_model)
         result = {
-            'cv_score': float(np.mean(scores)), 
+            'cv_score': float(np.mean(scores)),
             'std': float(np.std(scores)),
             'model_correlation_matrix': corr_matrix,
-            'feature_dictionary': feature_dictionary
+            'feature_dictionary': feature_dictionary,
+            'oof_predictions': oof_preds.tolist(),
+            'oof_actuals': oof_acts.tolist(),
         }
-        
+
         # Calculate average feature importance across base models
         X_train_full, _ = comp.prepare_features(X_raw, config, y_train=y)
         feature_names = X_train_full.columns.tolist()
@@ -172,11 +245,20 @@ def train(slug, config):
             imp = extract_feature_importances(m, feature_names)
             if imp:
                 importances_list.append(imp)
-                
+
         if importances_list:
             avg_imp = {f: float(np.mean([i.get(f, 0.0) for i in importances_list])) for f in feature_names}
             result['feature_importance'] = format_feature_importances(avg_imp)
-            
+            result['feature_importances_raw'] = avg_imp
+
+            try:
+                error_data = compute_error_analysis(
+                    oof_preds, oof_acts, X_train_full, avg_imp)
+                if error_data:
+                    result['error_analysis'] = error_data
+            except Exception:
+                pass
+
         return result
 
     scores = []
@@ -186,6 +268,9 @@ def train(slug, config):
     last_models = None
     last_model = None
     last_features = None
+
+    oof_predictions = np.zeros(len(y))
+    oof_actuals = np.zeros(len(y))
 
     oof_base_preds = None
     if is_ensemble:
@@ -215,12 +300,16 @@ def train(slug, config):
             last_features = X_train.columns.tolist()
 
         preds = comp.apply_post_process(preds, feature_config)
+        oof_predictions[val_idx] = preds
+        oof_actuals[val_idx] = y_val.values
         scores.append(comp.score(y_val, preds))
 
     result = {
-        'cv_score': float(np.mean(scores)), 
+        'cv_score': float(np.mean(scores)),
         'std': float(np.std(scores)),
-        'feature_dictionary': feature_dictionary
+        'feature_dictionary': feature_dictionary,
+        'oof_predictions': oof_predictions.tolist(),
+        'oof_actuals': oof_actuals.tolist(),
     }
 
     if is_ensemble:
@@ -236,10 +325,24 @@ def train(slug, config):
         if importances_list:
             avg_imp = {f: float(np.mean([i.get(f, 0.0) for i in importances_list])) for f in last_features}
             result['feature_importance'] = format_feature_importances(avg_imp)
+            result['feature_importances_raw'] = avg_imp
     elif last_model and last_features:
         importances = extract_feature_importances(last_model, last_features)
         if importances:
             result['feature_importance'] = format_feature_importances(importances)
+            result['feature_importances_raw'] = {k: float(v) for k, v in importances.items()}
+
+    # Error analysis: compute feature-level patterns for worst predictions
+    importances_raw = result.get('feature_importances_raw')
+    if importances_raw:
+        try:
+            X_full, _ = comp.prepare_features(X_raw, config, y_train=y)
+            error_data = compute_error_analysis(
+                oof_predictions, oof_actuals, X_full, importances_raw)
+            if error_data:
+                result['error_analysis'] = error_data
+        except Exception:
+            pass  # Non-critical — don't break training on analysis failure
 
     return result
 

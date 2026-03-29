@@ -107,6 +107,8 @@ def stacking_train(comp, config, X_raw, y, splitter, groups,
 
     # Second pass: cross-validate the meta-learner on the OOF matrix
     scores = []
+    meta_oof_predictions = np.zeros(len(y))
+    meta_oof_actuals = np.zeros(len(y))
     split_args = (X_raw, y) if groups is None else (X_raw, y, groups)
     for train_idx, val_idx in splitter.split(*split_args):
         meta_X_train = pd.DataFrame(oof_preds[train_idx], columns=col_names)
@@ -116,9 +118,11 @@ def stacking_train(comp, config, X_raw, y, splitter, groups,
         meta_model = model_builder(meta_config, comp)
         meta_model.fit(meta_X_train, y_train)
         preds = comp.predict(meta_model, meta_X_val)
+        meta_oof_predictions[val_idx] = preds
+        meta_oof_actuals[val_idx] = y_val.values
         scores.append(comp.score(y_val, preds))
 
-    return scores, corr_matrix
+    return scores, corr_matrix, meta_oof_predictions, meta_oof_actuals
 
 
 def stacking_submit(comp, config, X_train_raw, y_train, X_test_raw, splitter,
