@@ -117,6 +117,109 @@ RSpec.describe AnalyzePlateau do
     end
   end
 
+  describe "meta-learner failure detection" do
+    def stacking_config(meta_model: "ridge", alpha: 1.0)
+      {
+        "model" => "stacking",
+        "base_models" => [ { "model" => "ridge" }, { "model" => "knn" }, { "model" => "catboost" } ],
+        "meta_model" => { "model" => meta_model, "alpha" => alpha }
+      }
+    end
+
+    it "detects when non-Ridge meta-learners are consistently worse" do
+      # Ridge experiments with good CV
+      5.times do |i|
+        create_experiment(
+          config: stacking_config(meta_model: "ridge"),
+          results: { "cv_score" => 0.12 },
+          summary: "ridge meta #{i}",
+          created_at: (20 - i).hours.ago
+        )
+      end
+      # Non-Ridge experiments with bad CV (>3% worse)
+      3.times do |i|
+        create_experiment(
+          config: stacking_config(meta_model: "lightgbm"),
+          results: { "cv_score" => 0.15 },
+          summary: "lgb meta #{i}",
+          created_at: (15 - i).hours.ago
+        )
+      end
+      # Pad to get no_improvement_for = 10 (multiple of 5)
+      # Best CV is 0.12 (first ridge exp). 4 ridge + 3 lgb = 7 stagnant so far. Need 3 more.
+      3.times do |i|
+        create_experiment(
+          config: { "model" => "lightgbm" },
+          results: { "cv_score" => 0.20 },
+          summary: "stale #{i}",
+          created_at: (12 - i).hours.ago
+        )
+      end
+
+      # Stub the LLM call for group analysis
+      allow(Open3).to receive(:capture2)
+        .with("claude", "-p", "--output-format", "text", "--model", "claude-sonnet-4-6", "--max-turns", "1", stdin_data: anything)
+        .and_return([ "- Some analysis", double(success?: true) ])
+
+      described_class.call(competition, logger: logger)
+      directions = competition.reload.failed_directions
+
+      expect(directions).to be_an(Array)
+      meta_lesson = directions.find { |d| d.include?("Meta-learner") }
+      expect(meta_lesson).to be_present
+      expect(meta_lesson).to include("lightgbm")
+      expect(meta_lesson).to include("ridge")
+      expect(meta_lesson).to include("consistently worse")
+      expect(meta_lesson).to include("load-bearing")
+    end
+
+    it "does not trigger with fewer than 3 non-Ridge experiments" do
+      5.times do |i|
+        create_experiment(
+          config: stacking_config(meta_model: "ridge"),
+          results: { "cv_score" => 0.12 },
+          summary: "ridge #{i}",
+          created_at: (10 - i).hours.ago
+        )
+      end
+      2.times do |i|
+        create_experiment(
+          config: stacking_config(meta_model: "lightgbm"),
+          results: { "cv_score" => 0.15 },
+          summary: "lgb #{i}",
+          created_at: (5 - i).hours.ago
+        )
+      end
+
+      service = described_class.new(competition, logger: logger)
+      result = service.send(:detect_meta_learner_failure)
+      expect(result).to be_nil
+    end
+
+    it "does not trigger when non-Ridge is within threshold" do
+      5.times do |i|
+        create_experiment(
+          config: stacking_config(meta_model: "ridge"),
+          results: { "cv_score" => 0.12 },
+          summary: "ridge #{i}",
+          created_at: (10 - i).hours.ago
+        )
+      end
+      3.times do |i|
+        create_experiment(
+          config: stacking_config(meta_model: "lightgbm"),
+          results: { "cv_score" => 0.121 }, # only 0.8% worse, below 3% threshold
+          summary: "lgb #{i}",
+          created_at: (5 - i).hours.ago
+        )
+      end
+
+      service = described_class.new(competition, logger: logger)
+      result = service.send(:detect_meta_learner_failure)
+      expect(result).to be_nil
+    end
+  end
+
   describe "model grouping" do
     it "groups ensemble/stacking models together" do
       create_experiment(results: { "cv_score" => 0.10 }, config: { "model" => "lightgbm" }, summary: "best", created_at: 20.hours.ago)
