@@ -40,6 +40,23 @@
     </div>
   <% end %>
 
+  <% top5_lb = summary.top_by_lb(5) %>
+  <% if top5_lb.any? %>
+    <div class="summary-top">
+      <div class="summary-top-label">Top 5 by LB:</div>
+      <table class="summary-top-table">
+        <% top5_lb.each do |entry| %>
+          <tr>
+            <td class="summary-num">#<%= entry[:number] %></td>
+            <td class="summary-score">CV <%= entry[:cv] ? number_with_precision(entry[:cv], precision: 5) : '---' %></td>
+            <td class="summary-score">LB <%= number_with_precision(entry[:lb], precision: 5) %></td>
+            <td class="summary-text"><%= entry[:summary] %></td>
+          </tr>
+        <% end %>
+      </table>
+    </div>
+  <% end %>
+
   <% if summary.blocker %>
     <div class="summary-blocker">
       Current blocker: <%= summary.blocker %>

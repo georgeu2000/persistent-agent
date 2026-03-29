@@ -43,7 +43,8 @@ class ProposerService
       reasoning: reasoning,
       summary: summary,
       status: "pending",
-      submit_requested: submit_requested
+      submit_requested: submit_requested,
+      prompt_version: current_prompt_version
     )
   end
 
@@ -94,6 +95,12 @@ class ProposerService
       !line.match?(/submission_[a-f0-9]+\.csv/) ||
         current_ids.any? { |id| line.include?(id) }
     }.join
+  end
+
+  def current_prompt_version
+    template = File.read(PromptBuilder::PROMPT_TEMPLATE_PATH)
+    match = template.match(/prompt_version:\s*(\d+)/)
+    match ? match[1].to_i : nil
   end
 
   def invoke_llm(prompt)
