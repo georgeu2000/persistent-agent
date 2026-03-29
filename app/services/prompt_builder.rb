@@ -121,11 +121,8 @@ class PromptBuilder
     all = competition.experiments.order(created_at: :asc).to_a
     return "None yet" if all.empty?
 
-    # Build index over all experiments (including non-completed) for stable numbering
-    index = all.each_with_index.to_h { |e, i| [ e.id.to_s, i + 1 ] }
-
     all.last(10).map { |e|
-      idx = index[e.id.to_s]
+      idx = experiment_index[e.id.to_s]
       cv = e.results&.dig("cv_score")&.round(5)
       lb = e.kaggle_public_score&.round(5)
       summary_str = e.summary || e.config&.dig("model") || "unknown"
@@ -137,8 +134,10 @@ class PromptBuilder
   def submitted_text
     submitted = competition.experiments.where(:submitted_at.ne => nil, :kaggle_public_score.ne => nil).to_a
     if submitted.any?
+      index = experiment_index
       submitted.map { |e|
-        "- CV #{e.results&.dig('cv_score')&.round(4)} → LB #{e.kaggle_public_score.round(4)}"
+        num = index[e.id.to_s]
+        "- ##{num} CV #{e.results&.dig('cv_score')&.round(4)} → LB #{e.kaggle_public_score.round(4)}"
       }.join("\n")
     else
       "None yet"
@@ -228,6 +227,10 @@ class PromptBuilder
     exp = latest_completed_experiment
     return "(Not available yet)" unless exp
     exp.model_correlation_matrix.presence || exp.results&.dig("model_correlation_matrix").presence || "(Not available yet)"
+  end
+
+  def experiment_index
+    @experiment_index ||= competition.experiments.order(created_at: :asc).each_with_index.to_h { |e, i| [ e.id.to_s, i + 1 ] }
   end
 
   def lessons_learned_text
