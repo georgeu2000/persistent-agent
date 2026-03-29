@@ -1,11 +1,10 @@
 class PromptBuilder
   PROMPT_TEMPLATE_PATH = Rails.root.join("prompts/proposer_prompt.txt").to_s
 
-  def initialize(competition:, limits:, feature_space:, leaderboard:, submissions:)
+  def initialize(competition:, limits:, feature_space:, submissions:)
     @competition = competition
     @limits = limits
     @feature_space = feature_space
-    @leaderboard = leaderboard
     @submissions = submissions
     @summary = CompetitionSummary.new(competition)
   end
@@ -22,7 +21,7 @@ class PromptBuilder
 
   private
 
-  attr_reader :competition, :limits, :feature_space, :leaderboard, :submissions, :summary
+  attr_reader :competition, :limits, :feature_space, :submissions, :summary
 
   def template
     File.read(PROMPT_TEMPLATE_PATH)
@@ -43,9 +42,6 @@ class PromptBuilder
       "competition_name" => competition.name,
       "metric" => competition.metric,
       "metric_direction" => metric_direction,
-      "top_lb_score" => extract_top_lb_score,
-      "our_best_score" => best_score,
-      "leaderboard" => leaderboard,
       "submissions" => submissions,
       "available_columns" => available_columns_text,
       "suggested_transforms" => suggested_transforms_text,
@@ -128,20 +124,6 @@ class PromptBuilder
       status_tag = e.status == "completed" ? "" : " [#{e.status}]"
       "##{idx} | CV #{cv || '---'} | LB #{lb || '---'} | #{summary_str}#{status_tag}"
     }.join("\n")
-  end
-
-  def extract_top_lb_score
-    lines = leaderboard.lines.map(&:strip)
-    sep_idx = lines.index { |l| l.start_with?("---") }
-    if sep_idx && lines[sep_idx + 1]
-      lines[sep_idx + 1].split.last
-    else
-      Rails.logger.warn("[PromptBuilder] Could not parse top LB score from leaderboard output")
-      "unknown (parse failed)"
-    end
-  rescue StandardError => e
-    Rails.logger.warn("[PromptBuilder] Leaderboard parse error: #{e.message}")
-    "unknown (parse error)"
   end
 
   def cv_lb_calibration_text

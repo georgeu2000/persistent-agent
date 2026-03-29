@@ -12,7 +12,6 @@ RSpec.describe ProposerService do
 
   let(:limits_json) { '{"max_n_folds": 5, "max_iterations": 1000}' }
   let(:feature_space_json) { '{"log_transformable": ["GrLivArea"]}' }
-  let(:leaderboard_output) { "rank  team  score\n---  ---  ---\n1  top_team  0.10" }
   let(:submissions_output) { "no submissions" }
   let(:llm_response) do
     '{"reasoning": "test reasoning", "summary": "test summary", "model": "lightgbm", "n_estimators": 100}'
@@ -34,11 +33,7 @@ RSpec.describe ProposerService do
       .with(described_class::PYTHON, "-m", "solvers.solve", "feature_space", "house-prices")
       .and_return([ feature_space_json, double(success?: true) ])
 
-    # Stub Kaggle CLI (now uses Open3.capture2 with argv)
-    allow(Open3).to receive(:capture2)
-      .with(described_class::KAGGLE_BIN, "competitions", "leaderboard", "house-prices", "--show")
-      .and_return([ leaderboard_output, double(success?: true) ])
-
+    # Stub Kaggle CLI
     allow(Open3).to receive(:capture2)
       .with(described_class::KAGGLE_BIN, "competitions", "submissions", "house-prices")
       .and_return([ submissions_output, double(success?: true) ])
@@ -85,10 +80,10 @@ RSpec.describe ProposerService do
         .with(described_class::PYTHON, "-m", "solvers.solve", "feature_space", "house-prices")
     end
 
-    it "calls Kaggle via Open3 (no shell interpolation)" do
+    it "calls Kaggle submissions via Open3" do
       subject.call
       expect(Open3).to have_received(:capture2)
-        .with(described_class::KAGGLE_BIN, "competitions", "leaderboard", "house-prices", "--show")
+        .with(described_class::KAGGLE_BIN, "competitions", "submissions", "house-prices")
     end
 
     it "calls Claude CLI with prompt" do
@@ -152,14 +147,6 @@ RSpec.describe ProposerService do
         .with("claude", "-p", "--output-format", "text", "--model", "claude-opus-4-6", "--max-turns", "1", stdin_data: anything)
         .and_return([ no_summary, double(success?: true, exitstatus: 0) ])
       expect { subject.call }.to raise_error(ProposerService::Error, /missing 'summary'/)
-    end
-
-    it "logs warning when Kaggle leaderboard fails" do
-      allow(Open3).to receive(:capture2)
-        .with(described_class::KAGGLE_BIN, "competitions", "leaderboard", "house-prices", "--show")
-        .and_return([ "403 Forbidden", double(success?: false) ])
-      subject.call
-      expect(logger).to have_received(:warn).with(/Kaggle leaderboard command failed/)
     end
   end
 

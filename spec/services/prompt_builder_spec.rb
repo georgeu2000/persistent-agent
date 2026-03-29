@@ -12,7 +12,6 @@ RSpec.describe PromptBuilder do
 
   let(:limits) { { "max_n_folds" => 5, "max_iterations" => 1000 } }
   let(:feature_space) { '{"log_transformable": ["GrLivArea"]}' }
-  let(:leaderboard) { "rank  team  score\n---  ---  ---\n1  top_team  0.10" }
   let(:submissions) { "fileName  date  score\n---  ---  ---\nsub1.csv  2026-01-01  0.15" }
 
   def create_experiment(attrs = {})
@@ -25,7 +24,6 @@ RSpec.describe PromptBuilder do
       competition: competition,
       limits: limits,
       feature_space: feature_space,
-      leaderboard: leaderboard,
       submissions: submissions
     )
   end
@@ -114,14 +112,9 @@ RSpec.describe PromptBuilder do
         expect(prompt).to include("50 more")
       end
 
-      it "includes leaderboard" do
+      it "includes submissions remaining" do
         prompt = subject.build
-        expect(prompt).to include("top_team")
-      end
-
-      it "extracts top LB score from leaderboard" do
-        prompt = subject.build
-        expect(prompt).to include("0.10")
+        expect(prompt).to include("Kaggle submissions remaining today:")
       end
     end
 
@@ -154,7 +147,7 @@ RSpec.describe PromptBuilder do
 
         prompt = described_class.new(
           competition: competition, limits: limits,
-          feature_space: feature_space, leaderboard: leaderboard, submissions: submissions
+          feature_space: feature_space, submissions: submissions
         ).build
         expect(prompt).to include("CV-LB CALIBRATION")
         expect(prompt).to include("CV 0.15")

@@ -37,22 +37,16 @@ Only after completing this analysis should you propose the next experiment. Your
 
 {{structural_inventory}}
 
-Kaggle leaderboard (top scores):
-{{leaderboard}}
-
 Our Kaggle submissions:
 {{submissions}}
 
 {{cv_lb_warning}}
 
 Kaggle submissions remaining today: {{submissions_remaining}}
-
 You may request a Kaggle submission by setting "submit": true in your response JSON.
 Use this when you need LB validation on a specific hypothesis — for example, when CV and LB
 may be diverging, or when you want to test whether a feature change generalizes.
 Be selective — you have limited submissions per day. Do not submit every experiment.
-
-Target: The top leaderboard score is {{top_lb_score}}. Our best score is {{our_best_score}}. Close the gap.
 
 Available models and their tunable parameters:
 
@@ -138,4 +132,4 @@ Examples:
 
 {"reasoning": "Stack diverse models — tree-based and linear — with ridge meta-learner", "model": "stacking", "base_models": [{"model": "lightgbm", "n_estimators": 500, "learning_rate": 0.03}, {"model": "xgboost", "max_depth": 8, "n_estimators": 400}, {"model": "extra_trees", "n_estimators": 300}], "meta_model": {"model": "ridge", "alpha": 1.0}}
 
-<!-- prompt_version: 4 -->
+<!-- prompt_version: 6 -->

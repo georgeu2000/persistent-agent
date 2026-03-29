@@ -17,7 +17,6 @@ class ProposerService
 
     limits = fetch_limits
     feature_space = fetch_feature_space
-    leaderboard = fetch_leaderboard
     submissions = fetch_submissions
 
     AnalyzePlateau.call(@competition, logger: @logger)
@@ -26,7 +25,6 @@ class ProposerService
       competition: @competition,
       limits: limits,
       feature_space: feature_space,
-      leaderboard: leaderboard,
       submissions: submissions
     ).build
 
@@ -73,12 +71,6 @@ class ProposerService
       @logger.warn("[Proposer] Feature space JSON parse error: #{e.message}")
       "{}"
     end
-  end
-
-  def fetch_leaderboard
-    out, status = Open3.capture2(KAGGLE_BIN, "competitions", "leaderboard", @competition.slug, "--show")
-    @logger.warn("[Proposer] Kaggle leaderboard command failed: #{out.strip}") unless status.success?
-    out.strip
   end
 
   def fetch_submissions
