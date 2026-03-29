@@ -59,7 +59,8 @@ class PromptBuilder
       "feature_importance" => feature_importance_text,
       "model_correlation_matrix" => model_correlation_matrix_text,
       "target_description" => target_description_text,
-      "feature_dictionary" => feature_dictionary_text
+      "feature_dictionary" => feature_dictionary_text,
+      "lessons_learned" => lessons_learned_text
     }
   end
 
@@ -227,6 +228,20 @@ class PromptBuilder
     exp = latest_completed_experiment
     return "(Not available yet)" unless exp
     exp.model_correlation_matrix.presence || exp.results&.dig("model_correlation_matrix").presence || "(Not available yet)"
+  end
+
+  def lessons_learned_text
+    directions = competition.failed_directions
+    return "" unless directions.is_a?(Array) && directions.any?
+
+    lines = directions.join("\n\n")
+    <<~SECTION
+      ## Lessons Learned from the Current Plateau
+
+      The following directions have been analyzed and found unproductive. Do NOT repeat these strategies:
+
+      #{lines}
+    SECTION
   end
 
   def target_description_text

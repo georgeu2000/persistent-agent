@@ -44,6 +44,8 @@ RESET (Structural Ablation): Mandatory if {{stagnant_count}} > 10. You are likel
 
 {{stuck_warning}}
 
+{{lessons_learned}}
+
 Kaggle leaderboard (top scores):
 {{leaderboard}}
 

@@ -20,6 +20,8 @@ class ProposerService
     leaderboard = fetch_leaderboard
     submissions = fetch_submissions
 
+    AnalyzePlateau.call(@competition, logger: @logger)
+
     prompt = PromptBuilder.new(
       competition: @competition,
       limits: limits,

@@ -255,6 +255,31 @@ RSpec.describe PromptBuilder do
       end
     end
 
+    context "lessons learned" do
+      it "omits section when failed_directions is nil" do
+        prompt = subject.build
+        expect(prompt).not_to include("Lessons Learned")
+      end
+
+      it "omits section when failed_directions is empty" do
+        competition.update!(failed_directions: [])
+        prompt = subject.build
+        expect(prompt).not_to include("Lessons Learned")
+      end
+
+      it "injects failed directions into the prompt" do
+        competition.update!(failed_directions: [
+          "**Tree-based:**\n- Aggressive depth tuning caused overfitting",
+          "**Linear:**\n- Ridge with high alpha underfit the data"
+        ])
+        prompt = subject.build
+        expect(prompt).to include("Lessons Learned from the Current Plateau")
+        expect(prompt).to include("Aggressive depth tuning caused overfitting")
+        expect(prompt).to include("Ridge with high alpha underfit the data")
+        expect(prompt).to include("Do NOT repeat these strategies")
+      end
+    end
+
     context "higher is better" do
       let(:competition) do
         KaggleCompetition.create!(

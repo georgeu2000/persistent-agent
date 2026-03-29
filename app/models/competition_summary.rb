@@ -108,6 +108,17 @@ class CompetitionSummary
     end
   end
 
+  def plateau_runs(limit = 20)
+    best = best_cv_experiment
+    return [] unless best
+
+    completed_after_best = completed_experiments.select { |e|
+      e.created_at > best.created_at && e.id != best.id
+    }
+
+    completed_after_best.last(limit)
+  end
+
   def blocker
     last_exp = all_experiments.last
     return nil unless last_exp

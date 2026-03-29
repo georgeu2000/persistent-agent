@@ -170,6 +170,49 @@ RSpec.describe CompetitionSummary do
     end
   end
 
+  describe "#plateau_runs" do
+    subject { described_class.new(competition) }
+
+    it "returns empty when no experiments" do
+      expect(subject.plateau_runs).to eq([])
+    end
+
+    it "returns empty when best CV is the last experiment" do
+      create_experiment(results: { "cv_score" => 0.20 }, summary: "first", created_at: 2.hours.ago)
+      create_experiment(results: { "cv_score" => 0.10 }, summary: "best", created_at: 1.hour.ago)
+      expect(subject.plateau_runs).to eq([])
+    end
+
+    it "returns experiments after the best CV" do
+      create_experiment(results: { "cv_score" => 0.10 }, summary: "best", created_at: 3.hours.ago)
+      e2 = create_experiment(results: { "cv_score" => 0.15 }, summary: "worse1", created_at: 2.hours.ago)
+      e3 = create_experiment(results: { "cv_score" => 0.18 }, summary: "worse2", created_at: 1.hour.ago)
+
+      runs = subject.plateau_runs
+      expect(runs.map(&:summary)).to eq(%w[worse1 worse2])
+    end
+
+    it "caps at 20 most recent" do
+      create_experiment(results: { "cv_score" => 0.05 }, summary: "best", created_at: 25.hours.ago)
+      25.times do |i|
+        create_experiment(results: { "cv_score" => 0.20 }, summary: "stale_#{i}", created_at: (24 - i).hours.ago)
+      end
+
+      runs = subject.plateau_runs
+      expect(runs.size).to eq(20)
+      expect(runs.first.summary).to eq("stale_5")
+    end
+
+    it "excludes failed experiments" do
+      create_experiment(results: { "cv_score" => 0.10 }, summary: "best", created_at: 3.hours.ago)
+      create_experiment(status: "failed", summary: "failed", created_at: 2.hours.ago)
+      e3 = create_experiment(results: { "cv_score" => 0.15 }, summary: "worse", created_at: 1.hour.ago)
+
+      runs = subject.plateau_runs
+      expect(runs.map(&:summary)).to eq([ "worse" ])
+    end
+  end
+
   describe "blocker with last experiment being non-completed" do
     subject { described_class.new(competition) }
 

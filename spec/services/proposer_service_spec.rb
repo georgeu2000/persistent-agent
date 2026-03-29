@@ -22,6 +22,9 @@ RSpec.describe ProposerService do
   subject { described_class.new(competition, logger: logger) }
 
   before do
+    # Stub plateau analysis (no-op by default)
+    allow(AnalyzePlateau).to receive(:call)
+
     # Stub Python subprocess calls
     allow(Open3).to receive(:capture2)
       .with(described_class::PYTHON, "-m", "solvers.solve", "limits")
