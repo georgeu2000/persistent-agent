@@ -13,20 +13,7 @@ class ProposerService
   end
 
   def call
-    validate_competition!
-
-    limits = fetch_limits
-    feature_space = fetch_feature_space
-    submissions = fetch_submissions
-
-    AnalyzePlateau.call(@competition, logger: @logger)
-
-    prompt = PromptBuilder.new(
-      competition: @competition,
-      limits: limits,
-      feature_space: feature_space,
-      submissions: submissions
-    ).build
+    prompt = build_prompt
 
     size = prompt.bytesize
     label = size >= 1024 ? "#{(size / 1024.0).round(1)} KB" : "#{size} B"
@@ -44,6 +31,19 @@ class ProposerService
       submit_requested: submit_requested,
       prompt_version: current_prompt_version
     )
+  end
+
+  def build_prompt
+    validate_competition!
+
+    AnalyzePlateau.call(@competition, logger: @logger)
+
+    PromptBuilder.new(
+      competition: @competition,
+      limits: fetch_limits,
+      feature_space: fetch_feature_space,
+      submissions: fetch_submissions
+    ).build
   end
 
   private

@@ -44,6 +44,24 @@ RSpec.describe ProposerService do
       .and_return([ llm_response, double(success?: true, exitstatus: 0) ])
   end
 
+  describe "#build_prompt" do
+    it "returns a prompt string with no unresolved placeholders" do
+      prompt = subject.build_prompt
+      expect(prompt).to be_a(String)
+      expect(prompt).not_to match(/\{\{[a-z_]+\}\}/)
+    end
+
+    it "contains the competition name" do
+      prompt = subject.build_prompt
+      expect(prompt).to include("House Prices")
+    end
+
+    it "calls AnalyzePlateau" do
+      subject.build_prompt
+      expect(AnalyzePlateau).to have_received(:call).with(competition, logger: logger)
+    end
+  end
+
   describe "#call" do
     it "creates a pending experiment" do
       subject.call
