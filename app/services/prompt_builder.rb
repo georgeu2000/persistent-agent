@@ -58,7 +58,8 @@ class PromptBuilder
       "model_correlation_matrix" => model_correlation_matrix_text,
       "target_description" => target_description_text,
       "feature_dictionary" => feature_dictionary_text,
-      "lessons_learned" => lessons_learned_text
+      "lessons_learned" => lessons_learned_text,
+      "structural_inventory" => StructuralInventory.call(competition)
     }
   end
 

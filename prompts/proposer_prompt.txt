@@ -35,6 +35,8 @@ Only after completing this analysis should you propose the next experiment. Your
 
 {{lessons_learned}}
 
+{{structural_inventory}}
+
 Kaggle leaderboard (top scores):
 {{leaderboard}}
 
@@ -136,4 +138,4 @@ Examples:
 
 {"reasoning": "Stack diverse models — tree-based and linear — with ridge meta-learner", "model": "stacking", "base_models": [{"model": "lightgbm", "n_estimators": 500, "learning_rate": 0.03}, {"model": "xgboost", "max_depth": 8, "n_estimators": 400}, {"model": "extra_trees", "n_estimators": 300}], "meta_model": {"model": "ridge", "alpha": 1.0}}
 
-<!-- prompt_version: 3 -->
+<!-- prompt_version: 4 -->
