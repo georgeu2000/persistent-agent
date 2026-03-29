@@ -40,7 +40,6 @@ class PromptBuilder
       "best_score" => best_score,
       "best_config" => best_exp ? JSON.pretty_generate(best_exp.config) : "None yet",
       "experiment_count" => summary.experiments_count.to_s,
-      "stagnant_count" => summary.no_improvement_for.to_s,
       "competition_name" => competition.name,
       "metric" => competition.metric,
       "metric_direction" => metric_direction,
@@ -48,10 +47,9 @@ class PromptBuilder
       "our_best_score" => best_score,
       "leaderboard" => leaderboard,
       "submissions" => submissions,
-      "submitted" => submitted_text,
       "available_columns" => available_columns_text,
       "suggested_transforms" => suggested_transforms_text,
-      "stuck_warning" => stuck_warning(best_score),
+      "cv_lb_calibration" => cv_lb_calibration_text,
       "cv_lb_warning" => cv_lb_warning,
       "submissions_remaining" => submissions_remaining.to_s,
       "max_n_folds" => limits.fetch("max_n_folds", 5).to_s,
@@ -131,19 +129,6 @@ class PromptBuilder
     }.join("\n")
   end
 
-  def submitted_text
-    submitted = competition.experiments.where(:submitted_at.ne => nil, :kaggle_public_score.ne => nil).to_a
-    if submitted.any?
-      index = experiment_index
-      submitted.map { |e|
-        num = index[e.id.to_s]
-        "- ##{num} CV #{e.results&.dig('cv_score')&.round(4)} → LB #{e.kaggle_public_score.round(4)}"
-      }.join("\n")
-    else
-      "None yet"
-    end
-  end
-
   def extract_top_lb_score
     lines = leaderboard.lines.map(&:strip)
     sep_idx = lines.index { |l| l.start_with?("---") }
@@ -158,15 +143,86 @@ class PromptBuilder
     "unknown (parse error)"
   end
 
-  def stuck_warning(best_score)
-    stale = summary.no_improvement_for
-    if stale >= 10
-      "URGENT: PLATEAU DETECTED. You have run #{stale} experiments without a win. You are now in RESET mode. Your primary goal is to simplify the feature set (ablate low-importance features) and increase model diversity (force non-tree models like Ridge/KNN). Do not tweak parameters."
-    elsif stale >= 5
-      "Note: Recent experiments haven't improved. Consider wider exploration or fundamentally different models."
+  def cv_lb_calibration_text
+    submitted_exps = competition.experiments
+      .where(status: "completed", :kaggle_public_score.ne => nil)
+      .order(created_at: :asc)
+      .to_a
+      .select { |e| valid_cv_score?(e) && valid_lb_score?(e) }
+
+    return "" if submitted_exps.size < 3
+
+    cvs = submitted_exps.map { |e| e.results["cv_score"] }
+    lbs = submitted_exps.map(&:kaggle_public_score)
+    correlation = pearson_correlation(cvs, lbs)
+
+    sorted_by_lb = if competition.higher_is_better
+      submitted_exps.sort_by { |e| -e.kaggle_public_score }
     else
-      "The best experiment so far scored #{best_score}. Build on it \u2014 explore nearby configs, tune hyperparameters, or add feature engineering variations."
+      submitted_exps.sort_by(&:kaggle_public_score)
     end
+    top5 = sorted_by_lb.first(5)
+    cv_lo = top5.map { |e| e.results["cv_score"] }.min.round(5)
+    cv_hi = top5.map { |e| e.results["cv_score"] }.max.round(5)
+
+    sections = []
+    sections << "## CV-LB CALIBRATION (from #{submitted_exps.size} Kaggle submissions)"
+    sections << ""
+
+    if correlation < -0.3
+      sections << "**CV and LB are ANTI-CORRELATED (r=#{correlation.round(3)}) on this competition.**"
+      sections << "Lower CV does NOT mean better LB. This is likely caused by OOF leakage"
+      sections << "or train/test distribution mismatch in the feature pipeline."
+      sections << ""
+      sections << "The LB-optimal CV range is approximately #{cv_lo} to #{cv_hi}."
+      sections << "- DO NOT chase lower CV — it will make LB worse"
+      sections << "- When evaluating results, CV in this range is GOOD, not bad"
+      sections << "- Experiments outside this range should not be submitted"
+    elsif correlation > 0.3
+      better = competition.higher_is_better ? "Higher" : "Lower"
+      sections << "CV and LB are positively correlated (r=#{correlation.round(3)})."
+      sections << "#{better} CV reliably predicts better LB. Optimize for CV."
+    else
+      sections << "CV-LB relationship is weak (r=#{correlation.round(3)})."
+      sections << "CV is not a reliable proxy for LB. Submit to validate key hypotheses"
+      sections << "rather than relying on CV alone."
+    end
+
+    sections << ""
+    sections << "Submitted experiments (CV → LB):"
+    index = experiment_index
+    sorted_by_lb.each do |e|
+      num = index[e.id.to_s]
+      sections << "- ##{num} CV #{e.results['cv_score'].round(4)} → LB #{e.kaggle_public_score.round(4)}"
+    end
+
+    sections.join("\n")
+  end
+
+  def pearson_correlation(xs, ys)
+    n = xs.size
+    return 0.0 if n < 2
+
+    mean_x = xs.sum / n.to_f
+    mean_y = ys.sum / n.to_f
+
+    cov = xs.zip(ys).sum { |x, y| (x - mean_x) * (y - mean_y) }
+    std_x = Math.sqrt(xs.sum { |x| (x - mean_x)**2 })
+    std_y = Math.sqrt(ys.sum { |y| (y - mean_y)**2 })
+
+    return 0.0 if std_x.zero? || std_y.zero?
+
+    cov / (std_x * std_y)
+  end
+
+  def valid_cv_score?(exp)
+    score = exp.results&.dig("cv_score")
+    score.is_a?(Numeric) && score.finite?
+  end
+
+  def valid_lb_score?(exp)
+    score = exp.kaggle_public_score
+    score.is_a?(Numeric) && score.finite?
   end
 
   KAGGLE_DAILY_LIMIT = 5

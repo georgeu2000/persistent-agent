@@ -149,29 +149,62 @@ RSpec.describe PromptBuilder do
         expect(prompt).to include("3")
       end
 
-      it "includes submitted experiments CV→LB mapping" do
-        prompt = subject.build
+      it "includes submitted experiments in calibration when 3+ have LB scores" do
+        create_experiment(results: { "cv_score" => 0.18 }, summary: "third lb", created_at: 20.minutes.ago, kaggle_public_score: 0.19)
+
+        prompt = described_class.new(
+          competition: competition, limits: limits,
+          feature_space: feature_space, leaderboard: leaderboard, submissions: submissions
+        ).build
+        expect(prompt).to include("CV-LB CALIBRATION")
         expect(prompt).to include("CV 0.15")
         expect(prompt).to include("LB 0.16")
       end
     end
 
-    context "stuck warning" do
-      it "triggers at 5+ experiments without improvement" do
-        create_experiment(results: { "cv_score" => 0.10 }, summary: "best", created_at: 7.hours.ago)
-        6.times do |i|
-          create_experiment(results: { "cv_score" => 0.20 }, summary: "stale #{i}", created_at: (6 - i).hours.ago)
-        end
+    context "CV-LB calibration" do
+      it "omits section when fewer than 3 submissions have both CV and LB" do
+        create_experiment(results: { "cv_score" => 0.10 }, kaggle_public_score: 0.12, summary: "sub1", created_at: 2.hours.ago)
+        create_experiment(results: { "cv_score" => 0.11 }, summary: "no lb", created_at: 1.hour.ago)
 
         prompt = subject.build
-        expect(prompt).to include("fundamentally different")
+        expect(prompt).not_to include("CV-LB CALIBRATION")
       end
 
-      it "shows build-on-it when not stuck" do
-        create_experiment(results: { "cv_score" => 0.10 }, summary: "ok", created_at: 1.hour.ago)
+      it "shows anti-correlation warning when r < -0.3" do
+        # Anti-correlated: lower CV → higher LB
+        create_experiment(results: { "cv_score" => 0.10 }, kaggle_public_score: 0.15, summary: "a", created_at: 5.hours.ago)
+        create_experiment(results: { "cv_score" => 0.12 }, kaggle_public_score: 0.13, summary: "b", created_at: 4.hours.ago)
+        create_experiment(results: { "cv_score" => 0.14 }, kaggle_public_score: 0.11, summary: "c", created_at: 3.hours.ago)
+        create_experiment(results: { "cv_score" => 0.16 }, kaggle_public_score: 0.09, summary: "d", created_at: 2.hours.ago)
 
         prompt = subject.build
-        expect(prompt).to include("Build on it")
+        expect(prompt).to include("ANTI-CORRELATED")
+        expect(prompt).to include("CV-LB CALIBRATION")
+      end
+
+      it "shows positive correlation message when r > 0.3" do
+        # Positively correlated: lower CV → lower LB (both lower is better)
+        create_experiment(results: { "cv_score" => 0.10 }, kaggle_public_score: 0.11, summary: "a", created_at: 4.hours.ago)
+        create_experiment(results: { "cv_score" => 0.12 }, kaggle_public_score: 0.13, summary: "b", created_at: 3.hours.ago)
+        create_experiment(results: { "cv_score" => 0.14 }, kaggle_public_score: 0.15, summary: "c", created_at: 2.hours.ago)
+        create_experiment(results: { "cv_score" => 0.16 }, kaggle_public_score: 0.17, summary: "d", created_at: 1.hour.ago)
+
+        prompt = subject.build
+        expect(prompt).to include("positively correlated")
+      end
+
+      it "includes submitted experiments sorted by LB inside calibration" do
+        create_experiment(results: { "cv_score" => 0.10 }, kaggle_public_score: 0.11, summary: "a", created_at: 4.hours.ago)
+        create_experiment(results: { "cv_score" => 0.12 }, kaggle_public_score: 0.13, summary: "b", created_at: 3.hours.ago)
+        create_experiment(results: { "cv_score" => 0.14 }, kaggle_public_score: 0.15, summary: "c", created_at: 2.hours.ago)
+
+        prompt = subject.build
+        expect(prompt).to include("Submitted experiments (CV → LB):")
+        # Should be sorted by LB (lower is better): 0.11, 0.13, 0.15
+        lines = prompt.lines.select { |l| l.match?(/^- #\d+ CV/) }
+        lbs = lines.map { |l| l[/LB (\S+)/, 1].to_f }
+        expect(lbs).to eq(lbs.sort)
       end
     end
 

@@ -31,18 +31,7 @@ Before proposing your next experiment, you MUST analyze the data above. Specific
 
 Only after completing this analysis should you propose the next experiment. Your reasoning field must include this analysis before describing your proposed config.
 
-5. Decide whether to EXPLOIT, EXPLORE, or RESET:
-
-EXPLOIT: Use if the last 3 runs showed improvement. Make ONE small change to the best config (e.g., tune a single hyperparameter or add one specific interaction).
-
-EXPLORE: Use if there has been no improvement in 5 runs. Try a fundamentally new model type (e.g., SVM, MLP, KNN) or a different feature transformation (e.g., Target Encoding variations).
-
-RESET (Structural Ablation): Mandatory if {{stagnant_count}} > 10. You are likely in a noise-induced plateau. You MUST:
-- Ablate: Identify and remove low-importance features or complex logic that haven't yielded clear gains. "Less is more."
-- Force Diversity: If the stack is all trees (LGB, XGB, CB), you MUST replace one with a Linear Model (Ridge/Lasso) or Instance-learner (KNN) to reduce error correlation.
-- Simplify: Revert hyperparameters of the remaining models to their robust baselines.
-
-{{stuck_warning}}
+{{cv_lb_calibration}}
 
 {{lessons_learned}}
 
@@ -51,9 +40,6 @@ Kaggle leaderboard (top scores):
 
 Our Kaggle submissions:
 {{submissions}}
-
-Submitted experiments (CV → Leaderboard score):
-{{submitted}}
 
 {{cv_lb_warning}}
 
@@ -150,4 +136,4 @@ Examples:
 
 {"reasoning": "Stack diverse models — tree-based and linear — with ridge meta-learner", "model": "stacking", "base_models": [{"model": "lightgbm", "n_estimators": 500, "learning_rate": 0.03}, {"model": "xgboost", "max_depth": 8, "n_estimators": 400}, {"model": "extra_trees", "n_estimators": 300}], "meta_model": {"model": "ridge", "alpha": 1.0}}
 
-<!-- prompt_version: 1 -->
+<!-- prompt_version: 3 -->
