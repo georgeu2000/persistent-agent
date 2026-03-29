@@ -95,14 +95,30 @@ class ProposerService
     match ? match[1].to_i : nil
   end
 
-  def invoke_llm(prompt)
-    raw, status = Open3.capture2(
-      "claude", "-p", "--output-format", "text", "--model", "claude-opus-4-6", "--max-turns", "1",
-      stdin_data: prompt
-    )
-    raise Error, "Claude CLI failed (exit #{status.exitstatus}):\n#{raw}" unless status.success?
-    @logger.info("[Proposer] Response:\n#{raw}")
+  MAX_LLM_RETRIES = 1
 
+  def invoke_llm(prompt)
+    retries = 0
+    begin
+      raw, status = Open3.capture2(
+        "claude", "-p", "--output-format", "text", "--model", "claude-opus-4-6", "--max-turns", "1",
+        stdin_data: prompt
+      )
+      raise Error, "Claude CLI failed (exit #{status.exitstatus}):\n#{raw}" unless status.success?
+      @logger.info("[Proposer] Response:\n#{raw}")
+
+      parse_llm_response(raw)
+    rescue JSON::ParserError, Error => e
+      if retries < MAX_LLM_RETRIES
+        retries += 1
+        @logger.warn("[Proposer] LLM returned invalid JSON, retrying (#{retries}/#{MAX_LLM_RETRIES}): #{e.message}")
+        retry
+      end
+      raise
+    end
+  end
+
+  def parse_llm_response(raw)
     first_brace = raw.index("{")
     last_brace = raw.rindex("}")
     raise Error, "Proposer response contained no JSON object:\n#{raw}" unless first_brace && last_brace
