@@ -44,19 +44,6 @@ class CompetitionSummary
     completed = completed_experiments
     return 0 if completed.empty?
 
-    best_seen = nil
-    last_improvement_index = 0
-
-    completed.each_with_index do |exp, idx|
-      score = exp.results&.dig("cv_score")
-      next unless score
-
-      if best_seen.nil? || score_better?(score, best_seen)
-        best_seen = score
-        last_improvement_index = idx
-      end
-    end
-
     completed.size - 1 - last_improvement_index
   end
 
@@ -109,14 +96,11 @@ class CompetitionSummary
   end
 
   def plateau_runs(limit = 20)
-    best = best_cv_experiment
-    return [] unless best
+    idx = last_improvement_index
+    completed = completed_experiments
+    return [] if completed.empty?
 
-    completed_after_best = completed_experiments.select { |e|
-      e.created_at > best.created_at && e.id != best.id
-    }
-
-    completed_after_best.last(limit)
+    completed[(idx + 1)..].to_a.last(limit)
   end
 
   def blocker
@@ -165,6 +149,44 @@ class CompetitionSummary
   def valid_lb_score?(exp)
     score = exp.kaggle_public_score
     score.is_a?(Numeric) && score.finite?
+  end
+
+  def last_improvement_index
+    @last_improvement_index ||= compute_last_improvement_index
+  end
+
+  def compute_last_improvement_index
+    completed = completed_experiments
+    return 0 if completed.empty?
+
+    best_cv_seen = nil
+    best_lb_seen = nil
+    idx = 0
+
+    completed.each_with_index do |exp, i|
+      cv = exp.results&.dig("cv_score")
+      lb = exp.kaggle_public_score
+
+      improved = false
+
+      if cv.is_a?(Numeric) && cv.finite?
+        if best_cv_seen.nil? || score_better?(cv, best_cv_seen)
+          best_cv_seen = cv
+          improved = true
+        end
+      end
+
+      if lb.is_a?(Numeric) && lb.finite?
+        if best_lb_seen.nil? || score_better?(lb, best_lb_seen)
+          best_lb_seen = lb
+          improved = true
+        end
+      end
+
+      idx = i if improved
+    end
+
+    idx
   end
 
   def score_better?(score, reference)

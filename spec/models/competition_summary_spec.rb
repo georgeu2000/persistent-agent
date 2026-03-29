@@ -170,6 +170,34 @@ RSpec.describe CompetitionSummary do
     end
   end
 
+  describe "unified no_improvement_for (CV + LB)" do
+    subject { described_class.new(competition) }
+
+    it "resets to 0 when latest experiment sets a new best LB" do
+      create_experiment(results: { "cv_score" => 0.10 }, summary: "best cv", created_at: 3.hours.ago)
+      create_experiment(results: { "cv_score" => 0.20 }, summary: "worse cv", created_at: 2.hours.ago)
+      create_experiment(results: { "cv_score" => 0.25 }, kaggle_public_score: 0.09, summary: "new lb best", created_at: 1.hour.ago)
+
+      expect(subject.no_improvement_for).to eq(0)
+    end
+
+    it "counts from the most recent LB improvement" do
+      create_experiment(results: { "cv_score" => 0.10 }, summary: "best cv", created_at: 4.hours.ago)
+      create_experiment(results: { "cv_score" => 0.20 }, kaggle_public_score: 0.08, summary: "lb best", created_at: 3.hours.ago)
+      create_experiment(results: { "cv_score" => 0.25 }, summary: "stale 1", created_at: 2.hours.ago)
+      create_experiment(results: { "cv_score" => 0.30 }, summary: "stale 2", created_at: 1.hour.ago)
+
+      expect(subject.no_improvement_for).to eq(2)
+    end
+
+    it "handles nil LB scores safely" do
+      create_experiment(results: { "cv_score" => 0.10 }, kaggle_public_score: nil, summary: "cv only", created_at: 2.hours.ago)
+      create_experiment(results: { "cv_score" => 0.20 }, kaggle_public_score: nil, summary: "worse", created_at: 1.hour.ago)
+
+      expect(subject.no_improvement_for).to eq(1)
+    end
+  end
+
   describe "#plateau_runs" do
     subject { described_class.new(competition) }
 
@@ -183,13 +211,23 @@ RSpec.describe CompetitionSummary do
       expect(subject.plateau_runs).to eq([])
     end
 
-    it "returns experiments after the best CV" do
+    it "returns experiments after the last improvement" do
       create_experiment(results: { "cv_score" => 0.10 }, summary: "best", created_at: 3.hours.ago)
-      e2 = create_experiment(results: { "cv_score" => 0.15 }, summary: "worse1", created_at: 2.hours.ago)
-      e3 = create_experiment(results: { "cv_score" => 0.18 }, summary: "worse2", created_at: 1.hour.ago)
+      create_experiment(results: { "cv_score" => 0.15 }, summary: "worse1", created_at: 2.hours.ago)
+      create_experiment(results: { "cv_score" => 0.18 }, summary: "worse2", created_at: 1.hour.ago)
 
       runs = subject.plateau_runs
       expect(runs.map(&:summary)).to eq(%w[worse1 worse2])
+    end
+
+    it "resets plateau when LB improves" do
+      create_experiment(results: { "cv_score" => 0.10 }, summary: "best cv", created_at: 4.hours.ago)
+      create_experiment(results: { "cv_score" => 0.20 }, summary: "worse1", created_at: 3.hours.ago)
+      create_experiment(results: { "cv_score" => 0.25 }, kaggle_public_score: 0.08, summary: "lb best", created_at: 2.hours.ago)
+      create_experiment(results: { "cv_score" => 0.30 }, summary: "after lb", created_at: 1.hour.ago)
+
+      runs = subject.plateau_runs
+      expect(runs.map(&:summary)).to eq([ "after lb" ])
     end
 
     it "caps at 20 most recent" do
@@ -206,7 +244,7 @@ RSpec.describe CompetitionSummary do
     it "excludes failed experiments" do
       create_experiment(results: { "cv_score" => 0.10 }, summary: "best", created_at: 3.hours.ago)
       create_experiment(status: "failed", summary: "failed", created_at: 2.hours.ago)
-      e3 = create_experiment(results: { "cv_score" => 0.15 }, summary: "worse", created_at: 1.hour.ago)
+      create_experiment(results: { "cv_score" => 0.15 }, summary: "worse", created_at: 1.hour.ago)
 
       runs = subject.plateau_runs
       expect(runs.map(&:summary)).to eq([ "worse" ])
