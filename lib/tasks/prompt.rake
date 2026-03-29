@@ -13,14 +13,12 @@ task :prompt, [ :slug ] => :environment do |_t, args|
   service = ProposerService.new(competition)
   limits = service.send(:fetch_limits)
   feature_space = service.send(:fetch_feature_space)
-  leaderboard = service.send(:fetch_leaderboard)
   submissions = service.send(:fetch_submissions)
 
   prompt = PromptBuilder.new(
     competition: competition,
     limits: limits,
     feature_space: feature_space,
-    leaderboard: leaderboard,
     submissions: submissions
   ).build
 
