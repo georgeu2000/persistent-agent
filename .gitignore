@@ -24,3 +24,5 @@ catboost_info/
 # Claude Code local settings
 .claude/settings.local.json
 .aider*
+.DS_Store
+.rbenv-gemsets
