@@ -129,7 +129,6 @@ A natural extension: specialized query agents that pre-process history into focu
 ## Running Persistent Agent
 
 ```bash
-git clone https://github.com/[your-handle]/persistent-agent
+git clone https://github.com/georgeu2000/persistent-agent
 cd persistent-agent
-# Setup instructions in INSTALL.md
 ```
