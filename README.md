@@ -60,7 +60,7 @@ The agent proposes the next experiment with full awareness of everything that ca
 
 ---
 
-## What 254 Experiments Taught Us
+## What 283 Experiments Taught Us
 
 Running Persistent Agent autonomously on the Kaggle House Prices competition produced some observations that flat-file harnesses can't easily surface:
 
