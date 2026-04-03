@@ -1,6 +1,8 @@
 # Persistent Agent: MongoDB as Persistent Memory for Long-Running Autonomous Agents
 
-*A field report from 254 experiments in autonomous ML optimization*
+*A field report from 283 experiments in autonomous ML optimization*
+
+![Housing Prices Experiment Results](docs/images/housing_prices.png)
 
 ---
 
@@ -28,7 +30,7 @@ Instead of a progress file, every experiment writes a structured document to Mon
 
 ```json
 {
-  "experiment_id": "exp_0254",
+  "experiment_id": "exp_0283",
   "hypothesis": "Log-transform skewed features before gradient boosting",
   "cv_score": 0.12891,
   "lb_score": 0.12634,
@@ -68,7 +70,7 @@ Running Persistent Agent autonomously on the Kaggle House Prices competition pro
 
 **CV/LB divergence is detectable.** By storing both cross-validation scores and leaderboard scores, Persistent Agent can detect when a model overfits to the validation set. This pattern — invisible in a text log — becomes a queryable signal.
 
-**Plateau detection requires history.** After 254 experiments, the `AnalyzePlateau` module queries the last N experiments and detects when marginal improvement has stalled. This drives the decision to explore vs. exploit — a decision that requires structured history, not a summary.
+**Plateau detection requires history.** After 283 experiments, the `AnalyzePlateau` module queries the last N experiments and detects when marginal improvement has stalled. This drives the decision to explore vs. exploit — a decision that requires structured history, not a summary.
 
 ---
 
