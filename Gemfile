@@ -12,7 +12,7 @@ gem "stimulus-rails"
 
 gem "ruby-openai", "8.3.0"
 gem "awesome_print"
-gem "mongoid", "~> 9.0"
+gem "mongoid", "~> 9.1"
 gem "ostruct"
 gem "csv"
 
